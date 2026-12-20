@@ -1,7 +1,5 @@
 import fs from 'node:fs';
-import { ensureDataDir, getStatePath, normalizeIdentifier, writeFileAtomic } from './config.mjs';
-
-const MAX_RECENT_SENT = 50;
+import { ensureDataDir, getStatePath, writeFileAtomic } from './config.mjs';
 
 export function createDefaultState() {
   return {
@@ -11,12 +9,6 @@ export function createDefaultState() {
       last_poll_at: 0,
       last_error: '',
     },
-    imessage: {
-      last_rowid: null,
-      last_poll_at: 0,
-      last_error: '',
-      recent_sent: [],
-    },
     sessions: {},
   };
 }
@@ -24,17 +16,30 @@ export function createDefaultState() {
 function mergeState(raw) {
   const base = createDefaultState();
   if (!raw || typeof raw !== 'object') return base;
+  const sessions = {};
+  if (raw.sessions && typeof raw.sessions === 'object') {
+    for (const [key, value] of Object.entries(raw.sessions)) {
+      if (!value || typeof value !== 'object') continue;
+      if (value.channel && value.channel !== 'wechat') continue;
+      sessions[key] = {
+        sessionKey: value.sessionKey || key,
+        channel: 'wechat',
+        target: value.target || '',
+        conversationId: value.conversationId || '',
+        contextToken: value.contextToken || '',
+        model: value.model || '',
+        lastInboundAt: value.lastInboundAt || 0,
+        lastOutboundAt: value.lastOutboundAt || 0,
+        lastInboundMsgId: value.lastInboundMsgId || '',
+      };
+    }
+  }
   return {
     wechat: {
       ...base.wechat,
       ...(raw.wechat && typeof raw.wechat === 'object' ? raw.wechat : {}),
     },
-    imessage: {
-      ...base.imessage,
-      ...(raw.imessage && typeof raw.imessage === 'object' ? raw.imessage : {}),
-      recent_sent: Array.isArray(raw.imessage?.recent_sent) ? raw.imessage.recent_sent.slice(-MAX_RECENT_SENT) : [],
-    },
-    sessions: raw.sessions && typeof raw.sessions === 'object' ? raw.sessions : {},
+    sessions,
   };
 }
 
@@ -66,62 +71,51 @@ export function upsertSession(sessionKey, patch) {
   const state = loadState();
   const prev = state.sessions[sessionKey] || {
     sessionKey,
-    channel: '',
+    channel: 'wechat',
     target: '',
-    backend: '',
     conversationId: '',
     contextToken: '',
     model: '',
-    geminiModel: '',
-    googleSearch: null,
-    geminiHistory: [],
     lastInboundAt: 0,
     lastOutboundAt: 0,
     lastInboundMsgId: '',
   };
-  const next = { ...prev, ...patch, sessionKey };
+  const next = { ...prev, ...patch, sessionKey, channel: 'wechat' };
   state.sessions[sessionKey] = next;
   saveState(state);
   return next;
 }
 
 export function clearSessionConversation(sessionKey) {
-  return upsertSession(sessionKey, { conversationId: '', geminiHistory: [] });
+  return upsertSession(sessionKey, { conversationId: '' });
 }
 
-export function findLatestSessionForTarget(channel, target) {
+export function findLatestSessionForTarget(target) {
   const state = loadState();
   const candidates = Object.values(state.sessions).filter(
-    (s) => s.channel === channel && s.target === target,
+    (s) => s.channel === 'wechat' && s.target === target,
   );
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => (b.lastInboundAt || 0) - (a.lastInboundAt || 0));
   return candidates[0];
 }
 
-export function listSessions(channelFilter = '') {
+export function listSessions() {
   const state = loadState();
   const now = Date.now();
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
   return Object.values(state.sessions)
-    .filter((s) => (!channelFilter ? true : s.channel === channelFilter))
     .sort((a, b) => Math.max(b.lastInboundAt || 0, b.lastOutboundAt || 0) - Math.max(a.lastInboundAt || 0, a.lastOutboundAt || 0))
-    .map((s) => {
-      const { geminiHistory, ...rest } = s;
-      return {
-        ...rest,
-        geminiHistoryTurns: Math.floor((Array.isArray(geminiHistory) ? geminiHistory.length : 0) / 2),
-        wechatWindowActive: s.channel === 'wechat'
-          ? Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS)
-          : undefined,
-      };
-    });
+    .map((s) => ({
+      ...s,
+      wechatWindowActive: Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS),
+    }));
 }
 
-export function recordOutboundMessage(channel, target, text, sessionKey = '') {
+export function recordOutboundMessage(target, text, sessionKey = '') {
   const state = loadState();
   const now = Date.now();
-  const resolvedKey = sessionKey || `${channel}:${target}`;
+  const resolvedKey = sessionKey || `wechat:${target}`;
   const prev = state.sessions[resolvedKey];
   if (prev) {
     state.sessions[resolvedKey] = {
@@ -131,7 +125,7 @@ export function recordOutboundMessage(channel, target, text, sessionKey = '') {
   } else {
     state.sessions[resolvedKey] = {
       sessionKey: resolvedKey,
-      channel,
+      channel: 'wechat',
       target,
       conversationId: '',
       contextToken: '',
@@ -142,42 +136,8 @@ export function recordOutboundMessage(channel, target, text, sessionKey = '') {
     };
   }
 
-  if (channel === 'imessage') {
-    const snippet = String(text ?? '').trim();
-    state.imessage.recent_sent.push({
-      target,
-      text: snippet,
-      at: now,
-    });
-    if (state.imessage.recent_sent.length > MAX_RECENT_SENT) {
-      state.imessage.recent_sent = state.imessage.recent_sent.slice(-MAX_RECENT_SENT);
-    }
-  }
-
   saveState(state);
   return state.sessions[resolvedKey];
-}
-
-function stripChatGuidPrefix(id) {
-  return String(id ?? '').trim().replace(/^(?:iMessage|SMS|any);[+-];/i, '');
-}
-
-export function isRecentlySentByBot(target, text, windowMs = 120_000) {
-  const state = loadState();
-  const now = Date.now();
-  const trimmed = String(text ?? '').trim();
-  if (!trimmed) return false;
-
-  const normTarget = normalizeIdentifier('imessage', stripChatGuidPrefix(target));
-
-  return state.imessage.recent_sent.some((entry) => {
-    if (now - (entry.at || 0) > windowMs) return false;
-    if (entry.target && target) {
-      const normEntryTarget = normalizeIdentifier('imessage', stripChatGuidPrefix(entry.target));
-      if (entry.target !== target && normEntryTarget !== normTarget) return false;
-    }
-    return entry.text === trimmed;
-  });
 }
 
 export function updateWechatState(patch) {
@@ -185,11 +145,4 @@ export function updateWechatState(patch) {
   state.wechat = { ...state.wechat, ...patch };
   saveState(state);
   return state.wechat;
-}
-
-export function updateIMessageState(patch) {
-  const state = loadState();
-  state.imessage = { ...state.imessage, ...patch };
-  saveState(state);
-  return state.imessage;
 }

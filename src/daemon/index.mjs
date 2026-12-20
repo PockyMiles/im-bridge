@@ -1,15 +1,13 @@
 import { ensureDataDir, loadConfig } from '../core/config.mjs';
 import { logger } from '../core/logger.mjs';
 import { createRouter } from '../core/router.mjs';
-import { createIMessageSender, startIMessageAdapter } from '../channels/imessage/adapter.mjs';
 import { createWechatSender, startWechatAdapter } from '../channels/wechat/adapter.mjs';
 
 async function main() {
   ensureDataDir();
   const cfg = loadConfig();
-  logger.info('daemon', 'Starting IM Bridge daemon', {
+  logger.info('daemon', 'Starting WeChat Bridge daemon', {
     wechatEnabled: cfg.channels.wechat.enabled,
-    imessageEnabled: cfg.channels.imessage.enabled,
     defaultModel: process.env.IM_BRIDGE_DEFAULT_MODEL || cfg.defaultModel,
     defaultWorkspace: process.env.IM_BRIDGE_DEFAULT_WORKSPACE || cfg.defaultWorkspace || '(none)',
   });
@@ -23,19 +21,15 @@ async function main() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
   const wechatSender = createWechatSender();
-  const imessageSender = createIMessageSender();
   const router = createRouter({
     senders: {
       wechat: wechatSender,
-      imessage: imessageSender,
     },
   });
 
   const wx = startWechatAdapter({ router, signal: controller.signal });
-  const im = startIMessageAdapter({ router, signal: controller.signal });
-
-  await Promise.allSettled([wx.done, im.done]);
-  logger.info('daemon', 'IM Bridge daemon stopped cleanly');
+  await wx.done;
+  logger.info('daemon', 'WeChat Bridge daemon stopped cleanly');
 }
 
 main().catch((err) => {

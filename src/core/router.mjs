@@ -1,7 +1,6 @@
 import { isSenderAllowed, loadConfig } from './config.mjs';
 import { handleCommand, parseCommand } from './commands.mjs';
 import { dispatchToAgent, watchFallbackReply } from './agentapi.mjs';
-import { dispatchToGemini } from '../backends/gemini.mjs';
 import { logger } from './logger.mjs';
 import {
   clearSessionConversation,
@@ -12,7 +11,7 @@ import {
 
 export function formatInboundPrompt(msg) {
   const lines = [
-    `[IM Bridge Inbound | channel=${msg.channel} | target=${msg.target} | session=${msg.sessionKey} | sender=${msg.senderId}]`,
+    `[IM Bridge Inbound | channel=wechat | target=${msg.target} | session=${msg.sessionKey} | sender=${msg.senderId}]`,
   ];
   const body = String(msg.text ?? '').trim();
   if (body) {
@@ -41,23 +40,22 @@ export function createRouter({
     clearSessionConversation,
   },
   dispatcher = dispatchToAgent,
-  geminiDispatcher = dispatchToGemini,
   fallbackWatcher = watchFallbackReply,
   senders = {},
 } = {}) {
   async function handleInboundMessage(msg) {
     const config = configLoader();
-    const { channel, senderId, target, sessionKey } = msg;
+    const { senderId, target, sessionKey } = msg;
 
-    if (!isSenderAllowed(config, channel, senderId)) {
-      logger.warn('router', 'Blocked message from non-allowlisted sender', { channel, senderId, target });
+    if (!isSenderAllowed(config, senderId)) {
+      logger.warn('router', 'Blocked message from non-allowlisted sender', { senderId, target });
       return { status: 'denied' };
     }
 
     const now = Date.now();
     const existing = stateOps.getSession(sessionKey);
     const sessionPatch = {
-      channel,
+      channel: 'wechat',
       target,
       lastInboundAt: now,
       lastInboundMsgId: msg.rawId || '',
@@ -71,11 +69,11 @@ export function createRouter({
     const session = stateOps.upsertSession(sessionKey, sessionPatch);
 
     const parsedCmd = parseCommand(msg.text);
+    const send = senders.wechat || senders[msg.channel];
     if (parsedCmd) {
       const state = stateOps.loadState();
       const cmdResult = handleCommand({ parsed: parsedCmd, session, config, state, stateOps });
       if (cmdResult.handled) {
-        const send = senders[channel];
         if (send && cmdResult.replyText) {
           await send({
             target,
@@ -88,50 +86,9 @@ export function createRouter({
       }
     }
 
-    const effectiveBackend = session.backend || config.defaultBackend || 'antigravity';
-    const send = senders[channel];
-
-    if (effectiveBackend === 'gemini') {
-      try {
-        const result = await geminiDispatcher({ config, session, msg });
-        if (Array.isArray(result?.nextHistory)) {
-          stateOps.upsertSession(sessionKey, { geminiHistory: result.nextHistory });
-        }
-        if (send && result?.replyText) {
-          await send({
-            target,
-            sessionKey,
-            text: result.replyText,
-            contextToken: session.contextToken,
-          });
-        }
-        return {
-          status: 'replied',
-          backend: 'gemini',
-          model: result?.model || '',
-          usedSearch: Boolean(result?.usedSearch),
-        };
-      } catch (err) {
-        logger.warn('router', 'Gemini backend error', { channel, sessionKey, error: err?.message || String(err) });
-        if (send) {
-          await send({
-            target,
-            sessionKey,
-            text: `Gemini 调用失败：${err?.message || String(err)}`,
-            contextToken: session.contextToken,
-          });
-        }
-        return {
-          status: 'error',
-          backend: 'gemini',
-          error: err?.message || String(err),
-        };
-      }
-    }
-
     const prompt = formatInboundPrompt(msg);
     const model = session.model || process.env.IM_BRIDGE_DEFAULT_MODEL || config.defaultModel || 'flash';
-    const title = `IM Bridge (${channel}): ${senderId}`;
+    const title = `WeChat: ${senderId}`;
     const dispatchedAt = Date.now();
 
     const result = await dispatcher({

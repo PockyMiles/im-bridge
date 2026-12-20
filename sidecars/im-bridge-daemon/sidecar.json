@@ -1,6 +1,6 @@
 {
-  "display_name": "IM Bridge Daemon (WeChat & iMessage)",
-  "description": "Listens for inbound WeChat (iLink) and macOS iMessage messages and routes allowlisted chats to Antigravity conversations.",
+  "display_name": "WeChat Bridge Daemon",
+  "description": "Listens for inbound WeChat (iLink) messages and routes allowlisted chats to Antigravity conversations.",
   "command": "/bin/sh",
   "args": [
     "../../bin/run-node.sh",
@@ -14,12 +14,12 @@
   "arguments": [
     {
       "key": "default_workspace",
-      "description": "Default workspace folder that IM-triggered Antigravity conversations can access",
+      "description": "Default workspace folder that WeChat-triggered Antigravity conversations can access",
       "workspace_arg": {}
     },
     {
       "key": "default_model",
-      "description": "Default model tier for IM chats (flash_lite, flash, or pro)",
+      "description": "Default model tier for WeChat chats (flash_lite, flash, or pro)",
       "string_arg": {
         "default_value": "flash",
         "placeholder": "flash"

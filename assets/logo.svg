@@ -11,7 +11,7 @@
   </defs>
   <!-- Left chat bubble (WeChat side) -->
   <path d="M22 24h46c6.627 0 12 5.373 12 12v28c0 6.627-5.373 12-12 12H42l-16 14v-14h-4c-6.627 0-12-5.373-12-12V36c0-6.627 5.373-12 12-12Z" fill="url(#imBridgeGreen)" stroke="#064E3B" stroke-width="2.5" stroke-linejoin="round" transform="translate(6 0)"/>
-  <!-- Right chat bubble (iMessage side) -->
+  <!-- Right chat bubble (Antigravity side) -->
   <path d="M58 50h46c6.627 0 12 5.373 12 12v28c0 6.627-5.373 12-12 12h-4v14l-16-14H58c-6.627 0-12-5.373-12-12V62c0-6.627 5.373-12 12-12Z" fill="url(#imBridgeBlue)" stroke="#1E3A8A" stroke-width="2.5" stroke-linejoin="round" transform="translate(-4 -2)"/>
   <!-- Bridge dots / bidirectional spark inside overlap -->
   <path d="M56 72h18m0 0-5-5m5 5-5 5" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>

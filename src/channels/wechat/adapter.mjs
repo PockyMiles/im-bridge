@@ -115,7 +115,7 @@ export function createWechatSender({ fetchImpl = fetch } = {}) {
         fetchImpl,
       });
     }
-    recordOutboundMessage('wechat', target, text || `[media: ${path.basename(filePath || '')}]`, sessionKey);
+    recordOutboundMessage(target, text || `[media: ${path.basename(filePath || '')}]`, sessionKey);
   };
 }
 

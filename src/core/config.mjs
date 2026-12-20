@@ -50,19 +50,8 @@ export function writeFileAtomic(filePath, content, mode = 0o600) {
 
 export function createDefaultConfig() {
   return {
-    defaultBackend: 'antigravity',
     defaultModel: 'flash',
     defaultWorkspace: '',
-    backends: {
-      gemini: {
-        apiKey: '',
-        baseUrl: 'https://generativelanguage.googleapis.com',
-        model: 'gemini-2.5-flash',
-        googleSearch: true,
-        systemInstruction: 'You are a helpful AI assistant replying over WeChat / iMessage. Keep replies concise and mobile-friendly.',
-        maxHistoryTurns: 20,
-      },
-    },
     channels: {
       wechat: {
         enabled: false,
@@ -72,13 +61,6 @@ export function createDefaultConfig() {
         ownerUserId: '',
         allowlist: [],
       },
-      imessage: {
-        enabled: false,
-        pollIntervalMs: 2000,
-        allowSelfChat: false,
-        selfPrefix: '@ag',
-        allowlist: [],
-      },
     },
   };
 }
@@ -86,33 +68,9 @@ export function createDefaultConfig() {
 function mergeConfig(raw) {
   const base = createDefaultConfig();
   if (!raw || typeof raw !== 'object') return base;
-  const rawBackend = typeof raw.defaultBackend === 'string' ? raw.defaultBackend.trim().toLowerCase() : '';
-  const defaultBackend = rawBackend === 'gemini' || rawBackend === 'antigravity' ? rawBackend : base.defaultBackend;
-  const rawGemini = raw.backends?.gemini && typeof raw.backends.gemini === 'object' ? raw.backends.gemini : {};
-  const maxTurns = Number(rawGemini.maxHistoryTurns);
-
   return {
-    defaultBackend,
     defaultModel: typeof raw.defaultModel === 'string' && raw.defaultModel.trim() ? raw.defaultModel.trim() : base.defaultModel,
     defaultWorkspace: typeof raw.defaultWorkspace === 'string' ? raw.defaultWorkspace : base.defaultWorkspace,
-    backends: {
-      gemini: {
-        ...base.backends.gemini,
-        ...rawGemini,
-        apiKey: typeof rawGemini.apiKey === 'string' ? rawGemini.apiKey.trim() : base.backends.gemini.apiKey,
-        baseUrl: typeof rawGemini.baseUrl === 'string' && rawGemini.baseUrl.trim()
-          ? rawGemini.baseUrl.trim().replace(/\/+$/, '')
-          : base.backends.gemini.baseUrl,
-        model: typeof rawGemini.model === 'string' && rawGemini.model.trim()
-          ? rawGemini.model.trim()
-          : base.backends.gemini.model,
-        googleSearch: typeof rawGemini.googleSearch === 'boolean' ? rawGemini.googleSearch : base.backends.gemini.googleSearch,
-        systemInstruction: typeof rawGemini.systemInstruction === 'string'
-          ? rawGemini.systemInstruction
-          : base.backends.gemini.systemInstruction,
-        maxHistoryTurns: Number.isFinite(maxTurns) && maxTurns > 0 ? Math.min(Math.floor(maxTurns), 100) : base.backends.gemini.maxHistoryTurns,
-      },
-    },
     channels: {
       wechat: {
         ...base.channels.wechat,
@@ -121,24 +79,8 @@ function mergeConfig(raw) {
           ? raw.channels.wechat.allowlist.map((v) => String(v).trim()).filter(Boolean)
           : [],
       },
-      imessage: {
-        ...base.channels.imessage,
-        ...(raw.channels?.imessage && typeof raw.channels.imessage === 'object' ? raw.channels.imessage : {}),
-        allowlist: Array.isArray(raw.channels?.imessage?.allowlist)
-          ? raw.channels.imessage.allowlist.map((v) => String(v).trim()).filter(Boolean)
-          : [],
-      },
     },
   };
-}
-
-export function resolveGeminiApiKey(config) {
-  return (
-    config?.backends?.gemini?.apiKey
-    || process.env.GEMINI_API_KEY
-    || process.env.GOOGLE_API_KEY
-    || ''
-  ).trim();
 }
 
 export function loadConfig() {
@@ -159,23 +101,9 @@ export function saveConfig(config) {
 
 export function redactConfig(config) {
   const c = mergeConfig(config);
-  const resolvedKey = resolveGeminiApiKey(c);
-  const storedKey = c.backends.gemini.apiKey;
   return {
     ...c,
-    backends: {
-      ...c.backends,
-      gemini: {
-        ...c.backends.gemini,
-        apiKey: storedKey
-          ? `${storedKey.slice(0, 6)}...(${storedKey.length} chars)`
-          : '',
-        hasApiKey: Boolean(resolvedKey),
-        apiKeySource: storedKey ? 'config' : (resolvedKey ? 'env' : 'none'),
-      },
-    },
     channels: {
-      ...c.channels,
       wechat: {
         ...c.channels.wechat,
         botToken: c.channels.wechat.botToken
@@ -187,93 +115,57 @@ export function redactConfig(config) {
   };
 }
 
-export function normalizeIdentifier(channel, rawId) {
+export function normalizeWechatId(rawId) {
   const val = String(rawId ?? '').trim();
-  if (!val) return '';
-  if (val === '*') return '*';
-
-  if (channel === 'wechat') {
-    return val;
-  }
-
-  if (channel === 'imessage') {
-    if (val.includes('@')) {
-      return val.toLowerCase();
-    }
-    // Phone number: keep optional leading + and digits only.
-    const hasPlus = val.startsWith('+');
-    const digits = val.replace(/\D+/g, '');
-    if (!digits) return val.toLowerCase();
-    return hasPlus ? `+${digits}` : digits;
-  }
-
   return val;
 }
 
-function phonesMatch(normalizedA, normalizedB) {
-  if (normalizedA === normalizedB) return true;
-  const digitsA = normalizedA.replace(/\D+/g, '');
-  const digitsB = normalizedB.replace(/\D+/g, '');
-  if (!digitsA || !digitsB) return false;
-  if (digitsA === digitsB) return true;
-
-  // Match if one omits country code and the shorter side is 10-11 digits.
-  const minLen = Math.min(digitsA.length, digitsB.length);
-  if (minLen >= 10 && minLen <= 11) {
-    if (digitsA.endsWith(digitsB) || digitsB.endsWith(digitsA)) {
-      return true;
-    }
-  }
-  return false;
+// Keep alias for compatibility with login.mjs if called with ('wechat', id) or (id).
+export function normalizeIdentifier(channelOrId, maybeId) {
+  return normalizeWechatId(maybeId === undefined ? channelOrId : maybeId);
 }
 
-export function isSenderAllowed(config, channel, senderId) {
-  const ch = config?.channels?.[channel];
-  if (!ch || !Array.isArray(ch.allowlist) || ch.allowlist.length === 0) {
+export function isSenderAllowed(config, senderOrChannel, maybeSenderId) {
+  const senderId = maybeSenderId === undefined ? senderOrChannel : maybeSenderId;
+  const allowlist = config?.channels?.wechat?.allowlist;
+  if (!Array.isArray(allowlist) || allowlist.length === 0) {
     return false; // Default-deny.
   }
 
-  const normalizedSender = normalizeIdentifier(channel, senderId);
+  const normalizedSender = normalizeWechatId(senderId);
   if (!normalizedSender) return false;
 
-  for (const entry of ch.allowlist) {
-    const normalizedEntry = normalizeIdentifier(channel, entry);
+  for (const entry of allowlist) {
+    const normalizedEntry = normalizeWechatId(entry);
     if (!normalizedEntry) continue;
-    if (normalizedEntry === '*') return true;
-
-    if (channel === 'imessage' && !normalizedSender.includes('@') && !normalizedEntry.includes('@')) {
-      if (phonesMatch(normalizedSender, normalizedEntry)) return true;
-    } else if (normalizedSender === normalizedEntry) {
+    if (normalizedEntry === '*' || normalizedSender === normalizedEntry) {
       return true;
     }
   }
   return false;
 }
 
-export function addAllowlistEntry(channel, rawId) {
+export function addAllowlistEntry(rawId) {
   const cfg = loadConfig();
-  const ch = cfg.channels[channel];
-  if (!ch) throw new Error(`Unknown channel: ${channel}`);
-  const trimmed = String(rawId ?? '').trim();
-  if (!trimmed) throw new Error('Identifier cannot be empty');
+  const list = cfg.channels.wechat.allowlist;
+  const normalized = normalizeWechatId(rawId);
+  if (!normalized) throw new Error('Identifier cannot be empty');
 
-  const normalized = normalizeIdentifier(channel, trimmed);
-  const exists = ch.allowlist.some((entry) => normalizeIdentifier(channel, entry) === normalized);
+  const exists = list.some((entry) => normalizeWechatId(entry) === normalized);
   if (!exists) {
-    ch.allowlist.push(normalized);
+    list.push(normalized);
     saveConfig(cfg);
   }
-  return { added: !exists, identifier: normalized, allowlist: [...ch.allowlist] };
+  return { added: !exists, identifier: normalized, allowlist: [...list] };
 }
 
-export function removeAllowlistEntry(channel, rawId) {
+export function removeAllowlistEntry(rawId) {
   const cfg = loadConfig();
-  const ch = cfg.channels[channel];
-  if (!ch) throw new Error(`Unknown channel: ${channel}`);
-  const normalized = normalizeIdentifier(channel, rawId);
-  const before = ch.allowlist.length;
-  ch.allowlist = ch.allowlist.filter((entry) => normalizeIdentifier(channel, entry) !== normalized);
-  const removed = ch.allowlist.length !== before;
+  const list = cfg.channels.wechat.allowlist;
+  const normalized = normalizeWechatId(rawId);
+  const before = list.length;
+  cfg.channels.wechat.allowlist = list.filter((entry) => normalizeWechatId(entry) !== normalized);
+  const removed = cfg.channels.wechat.allowlist.length !== before;
   if (removed) saveConfig(cfg);
-  return { removed, identifier: normalized, allowlist: [...ch.allowlist] };
+  return { removed, identifier: normalized, allowlist: [...cfg.channels.wechat.allowlist] };
 }

@@ -50,15 +50,15 @@ test('MCP server handles initialize, tools/list, and tools/call over stdio', asy
 
     const add = await rpc(3, 'tools/call', {
       name: 'im_bridge_manage_allowlist',
-      arguments: { action: 'add', channel: 'imessage', identifier: '+8613800138000' },
+      arguments: { action: 'add', identifier: 'owner@im.wechat' },
     });
     const addBody = JSON.parse(add.result.content[0].text);
     assert.equal(addBody.added, true);
-    assert.deepEqual(addBody.allowlist, ['+8613800138000']);
+    assert.deepEqual(addBody.allowlist, ['owner@im.wechat']);
 
     const status = await rpc(4, 'tools/call', { name: 'im_bridge_status', arguments: {} });
     const statusBody = JSON.parse(status.result.content[0].text);
-    assert.deepEqual(statusBody.config.channels.imessage.allowlist, ['+8613800138000']);
+    assert.deepEqual(statusBody.config.channels.wechat.allowlist, ['owner@im.wechat']);
 
     const sessions = await rpc(5, 'tools/call', { name: 'im_bridge_list_sessions', arguments: {} });
     const sessionsBody = JSON.parse(sessions.result.content[0].text);

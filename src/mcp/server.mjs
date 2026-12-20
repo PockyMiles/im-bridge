@@ -12,8 +12,6 @@ import {
   listSessions,
   loadState,
 } from '../core/state.mjs';
-import { checkDbAccess } from '../channels/imessage/db.mjs';
-import { createIMessageSender } from '../channels/imessage/adapter.mjs';
 import { createWechatSender } from '../channels/wechat/adapter.mjs';
 
 process.env.IM_BRIDGE_STDIO_MCP = '1';
@@ -29,22 +27,22 @@ const TOOLS = [
   {
     name: 'im_bridge_send_message',
     description:
-      'Send a text message and/or local file/image attachment to a WeChat (iLink) or macOS iMessage chat. Provide session_key OR (channel + target).',
+      'Send a text message and/or local file/image attachment to a WeChat (iLink) chat. Provide session_key or target.',
     inputSchema: {
       type: 'object',
       properties: {
         channel: {
           type: 'string',
-          enum: ['wechat', 'imessage'],
-          description: 'Target channel ("wechat" or "imessage"). Optional when session_key is supplied.',
+          enum: ['wechat'],
+          description: 'Optional channel (always "wechat").',
         },
         target: {
           type: 'string',
-          description: 'Recipient identifier: WeChat user ID (xxx@im.wechat), iMessage chat GUID, phone number, or email.',
+          description: 'Recipient WeChat user ID (e.g. xxx@im.wechat).',
         },
         session_key: {
           type: 'string',
-          description: 'Session key from [IM Bridge Inbound | ...], e.g. "wechat:xxx@im.wechat" or "imessage:iMessage;-;+86...".',
+          description: 'Session key from [IM Bridge Inbound | ...], e.g. "wechat:xxx@im.wechat".',
         },
         text: {
           type: 'string',
@@ -59,21 +57,15 @@ const TOOLS = [
   },
   {
     name: 'im_bridge_list_sessions',
-    description: 'List active WeChat and iMessage sessions, mapped Antigravity conversation IDs, and WeChat 24h messaging window status.',
+    description: 'List active WeChat sessions, mapped Antigravity conversation IDs, and 24-hour messaging window status.',
     inputSchema: {
       type: 'object',
-      properties: {
-        channel: {
-          type: 'string',
-          enum: ['wechat', 'imessage'],
-          description: 'Optional filter by channel.',
-        },
-      },
+      properties: {},
     },
   },
   {
     name: 'im_bridge_status',
-    description: 'Get IM Bridge configuration summary (redacted), WeChat login state, iMessage chat.db access, and allowlist entries.',
+    description: 'Get WeChat Bridge configuration summary (redacted), login state, and allowlist entries.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -81,10 +73,10 @@ const TOOLS = [
   },
   {
     name: 'im_bridge_manage_allowlist',
-    description: 'List, add, or remove sender allowlist entries for WeChat or iMessage (default-deny).',
+    description: 'List, add, or remove sender allowlist entries for WeChat (default-deny).',
     inputSchema: {
       type: 'object',
-      required: ['action', 'channel'],
+      required: ['action'],
       properties: {
         action: {
           type: 'string',
@@ -92,11 +84,12 @@ const TOOLS = [
         },
         channel: {
           type: 'string',
-          enum: ['wechat', 'imessage'],
+          enum: ['wechat'],
+          description: 'Optional channel (always "wechat").',
         },
         identifier: {
           type: 'string',
-          description: 'Sender identifier (WeChat user ID, phone number, or email). Required for add/remove.',
+          description: 'WeChat user ID (required for add/remove).',
         },
       },
     },
@@ -104,7 +97,6 @@ const TOOLS = [
 ];
 
 const sendWechat = createWechatSender();
-const sendIMessage = createIMessageSender();
 
 function textResult(obj, isError = false) {
   return {
@@ -123,13 +115,16 @@ async function handleToolCall(name, args = {}) {
     case 'im_bridge_send_message': {
       const sessionKey = String(args.session_key || '').trim();
       const session = sessionKey ? getSession(sessionKey) : null;
-      const channel = String(args.channel || session?.channel || (sessionKey.includes(':') ? sessionKey.split(':')[0] : '')).trim();
-      const target = String(args.target || session?.target || (sessionKey.includes(':') ? sessionKey.slice(sessionKey.indexOf(':') + 1) : '')).trim();
+      const target = String(
+        args.target
+        || session?.target
+        || (sessionKey.startsWith('wechat:') ? sessionKey.slice('wechat:'.length) : ''),
+      ).trim();
       const text = args.text !== undefined ? String(args.text) : '';
       const filePath = args.file_path ? path.resolve(String(args.file_path)) : '';
 
-      if (channel !== 'wechat' && channel !== 'imessage') {
-        return textResult('Error: channel must be "wechat" or "imessage" (or provide a valid session_key).', true);
+      if (args.channel && args.channel !== 'wechat') {
+        return textResult('Error: only channel "wechat" is supported.', true);
       }
       if (!target) {
         return textResult('Error: target or valid session_key is required.', true);
@@ -138,18 +133,14 @@ async function handleToolCall(name, args = {}) {
         return textResult('Error: provide text and/or file_path.', true);
       }
 
-      const resolvedKey = sessionKey || `${channel}:${target}`;
-      if (channel === 'wechat') {
-        const latestSession = session || findLatestSessionForTarget('wechat', target);
-        const contextToken = latestSession?.contextToken || '';
-        await sendWechat({ target, sessionKey: resolvedKey, text, filePath, contextToken });
-      } else {
-        await sendIMessage({ target, sessionKey: resolvedKey, text, filePath });
-      }
+      const resolvedKey = sessionKey || `wechat:${target}`;
+      const latestSession = session || findLatestSessionForTarget(target);
+      const contextToken = latestSession?.contextToken || '';
+      await sendWechat({ target, sessionKey: resolvedKey, text, filePath, contextToken });
 
       return textResult({
         ok: true,
-        channel,
+        channel: 'wechat',
         target,
         session_key: resolvedKey,
         sentText: Boolean(text.trim()),
@@ -158,45 +149,35 @@ async function handleToolCall(name, args = {}) {
     }
 
     case 'im_bridge_list_sessions': {
-      const filter = args.channel ? String(args.channel) : '';
-      const sessions = listSessions(filter);
+      const sessions = listSessions();
       return textResult({ count: sessions.length, sessions });
     }
 
     case 'im_bridge_status': {
       const cfg = redactConfig(loadConfig());
       const state = loadState();
-      const imDb = checkDbAccess();
       return textResult({
         config: cfg,
         wechat: state.wechat,
-        imessage: {
-          ...state.imessage,
-          recent_sent_count: state.imessage.recent_sent.length,
-          recent_sent: undefined,
-          dbAccess: imDb,
-        },
         sessionCount: Object.keys(state.sessions).length,
       });
     }
 
     case 'im_bridge_manage_allowlist': {
-      const action = String(args.action || '');
-      const channel = String(args.channel || '');
-      if (channel !== 'wechat' && channel !== 'imessage') {
-        return textResult('Error: channel must be "wechat" or "imessage".', true);
+      if (args.channel && args.channel !== 'wechat') {
+        return textResult('Error: only channel "wechat" is supported.', true);
       }
+      const action = String(args.action || '');
       if (action === 'list') {
-        const cfg = loadConfig();
-        return textResult({ channel, allowlist: cfg.channels[channel].allowlist });
+        return textResult({ allowlist: loadConfig().channels.wechat.allowlist });
       }
       if (action === 'add') {
         if (!args.identifier) return textResult('Error: identifier is required for add.', true);
-        return textResult({ channel, ...addAllowlistEntry(channel, args.identifier) });
+        return textResult(addAllowlistEntry(args.identifier));
       }
       if (action === 'remove') {
         if (!args.identifier) return textResult('Error: identifier is required for remove.', true);
-        return textResult({ channel, ...removeAllowlistEntry(channel, args.identifier) });
+        return textResult(removeAllowlistEntry(args.identifier));
       }
       return textResult(`Error: unknown action "${action}".`, true);
     }
@@ -214,7 +195,6 @@ async function handleMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
   const { id, method, params } = msg;
 
-  // Notifications have no id.
   if (id === undefined || id === null) {
     return;
   }
