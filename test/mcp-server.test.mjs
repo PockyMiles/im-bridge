@@ -38,7 +38,7 @@ test('MCP server handles initialize, tools/list, and tools/call over stdio', asy
   try {
     const init = await rpc(1, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '0.1.0' } });
     assert.equal(init.result.serverInfo.name, 'im-bridge');
-    assert.equal(init.result.serverInfo.version, '1.0.0');
+    assert.equal(init.result.serverInfo.version, '1.1.0');
 
     const tools = await rpc(2, 'tools/list', {});
     const names = tools.result.tools.map((t) => t.name);

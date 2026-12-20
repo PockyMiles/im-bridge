@@ -15,8 +15,8 @@ import {
 export const DEFAULT_WECHAT_BASE_URL = 'https://ilinkai.weixin.qq.com';
 export const DEFAULT_WECHAT_CDN_BASE = 'https://novac2c.cdn.weixin.qq.com/c2c';
 export const BASE_INFO = {
-  channel_version: '3.0.0/antigravity-im-bridge-1.0.0',
-  bot_agent: 'AntigravityIMBridge/1.0.0',
+  channel_version: '3.0.0/antigravity-im-bridge-1.1.0',
+  bot_agent: 'AntigravityIMBridge/1.1.0',
 };
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp']);

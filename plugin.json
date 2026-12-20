@@ -2,7 +2,7 @@
   "name": "im-bridge",
   "displayName": "WeChat Bridge",
   "description": "Connect WeChat (official iLink Bot QR login) to Antigravity, local Codex CLI, or any OpenAI / OpenAI-compatible API backend with bidirectional text/media messaging, Web Search, standalone daemon control, proactive MCP pushes, and sender allowlists.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Set up WeChat Bridge and log in with a QR code",
