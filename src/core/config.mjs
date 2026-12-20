@@ -48,10 +48,46 @@ export function writeFileAtomic(filePath, content, mode = 0o600) {
   fs.renameSync(tmpPath, filePath);
 }
 
+export function normalizeOpenAiBaseUrl(rawUrl) {
+  const fallback = 'https://api.openai.com/v1';
+  const trimmed = String(rawUrl || fallback).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    if (!parsed.pathname || parsed.pathname === '/') {
+      parsed.pathname = '/v1';
+      return parsed.toString().replace(/\/+$/, '');
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+export function isLocalBaseUrl(rawUrl) {
+  try {
+    const host = new URL(normalizeOpenAiBaseUrl(rawUrl)).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === '0.0.0.0';
+  } catch {
+    return false;
+  }
+}
+
 export function createDefaultConfig() {
   return {
+    defaultBackend: 'antigravity',
     defaultModel: 'flash',
     defaultWorkspace: '',
+    backends: {
+      openai: {
+        apiKey: '',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        apiMode: 'auto',
+        webSearch: false,
+        systemInstruction: 'You are a helpful AI assistant replying over WeChat. Keep replies concise and mobile-friendly.',
+        maxHistoryTurns: 20,
+      },
+    },
     channels: {
       wechat: {
         enabled: false,
@@ -68,9 +104,34 @@ export function createDefaultConfig() {
 function mergeConfig(raw) {
   const base = createDefaultConfig();
   if (!raw || typeof raw !== 'object') return base;
+  const rawBackend = typeof raw.defaultBackend === 'string' ? raw.defaultBackend.trim().toLowerCase() : '';
+  const defaultBackend = rawBackend === 'openai' || rawBackend === 'antigravity' ? rawBackend : base.defaultBackend;
+  const rawOpenAi = raw.backends?.openai && typeof raw.backends.openai === 'object' ? raw.backends.openai : {};
+  const rawMode = typeof rawOpenAi.apiMode === 'string' ? rawOpenAi.apiMode.trim().toLowerCase() : '';
+  const apiMode = rawMode === 'auto' || rawMode === 'chat' || rawMode === 'responses' ? rawMode : base.backends.openai.apiMode;
+  const maxTurns = Number(rawOpenAi.maxHistoryTurns);
+
   return {
+    defaultBackend,
     defaultModel: typeof raw.defaultModel === 'string' && raw.defaultModel.trim() ? raw.defaultModel.trim() : base.defaultModel,
     defaultWorkspace: typeof raw.defaultWorkspace === 'string' ? raw.defaultWorkspace : base.defaultWorkspace,
+    backends: {
+      openai: {
+        ...base.backends.openai,
+        ...rawOpenAi,
+        apiKey: typeof rawOpenAi.apiKey === 'string' ? rawOpenAi.apiKey.trim() : base.backends.openai.apiKey,
+        baseUrl: normalizeOpenAiBaseUrl(rawOpenAi.baseUrl || base.backends.openai.baseUrl),
+        model: typeof rawOpenAi.model === 'string' && rawOpenAi.model.trim()
+          ? rawOpenAi.model.trim()
+          : base.backends.openai.model,
+        apiMode,
+        webSearch: typeof rawOpenAi.webSearch === 'boolean' ? rawOpenAi.webSearch : base.backends.openai.webSearch,
+        systemInstruction: typeof rawOpenAi.systemInstruction === 'string'
+          ? rawOpenAi.systemInstruction
+          : base.backends.openai.systemInstruction,
+        maxHistoryTurns: Number.isFinite(maxTurns) && maxTurns > 0 ? Math.min(Math.floor(maxTurns), 100) : base.backends.openai.maxHistoryTurns,
+      },
+    },
     channels: {
       wechat: {
         ...base.channels.wechat,
@@ -81,6 +142,14 @@ function mergeConfig(raw) {
       },
     },
   };
+}
+
+export function resolveOpenAiApiKey(config) {
+  return (config?.backends?.openai?.apiKey || process.env.OPENAI_API_KEY || '').trim();
+}
+
+export function isOpenAiConfigured(config) {
+  return Boolean(resolveOpenAiApiKey(config)) || isLocalBaseUrl(config?.backends?.openai?.baseUrl);
 }
 
 export function loadConfig() {
@@ -101,8 +170,20 @@ export function saveConfig(config) {
 
 export function redactConfig(config) {
   const c = mergeConfig(config);
+  const storedKey = c.backends.openai.apiKey;
+  const resolvedKey = resolveOpenAiApiKey(c);
   return {
     ...c,
+    backends: {
+      openai: {
+        ...c.backends.openai,
+        apiKey: storedKey
+          ? `${storedKey.slice(0, 6)}...(${storedKey.length} chars)`
+          : '',
+        hasApiKey: Boolean(resolvedKey),
+        apiKeySource: storedKey ? 'config' : (resolvedKey ? 'env' : 'none'),
+      },
+    },
     channels: {
       wechat: {
         ...c.channels.wechat,

@@ -15,6 +15,7 @@ import {
 import { findLatestSessionForTarget, listSessions, loadState } from '../core/state.mjs';
 import { createWechatSender } from '../channels/wechat/adapter.mjs';
 import { loginWechat } from '../channels/wechat/login.mjs';
+import { checkOpenAiConnection } from '../backends/openai.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,6 +35,10 @@ Commands:
   disable                                 Disable WeChat channel in config.json
   allowlist <list|add|remove> [id]        Manage default-deny WeChat sender allowlist
   test-send <target> <text> [--file <p>]  Send a test WeChat message (and optional file/image)
+  set-openai [--api-key <key>] [--base-url <url>] [--model <model>] [--mode auto|chat|responses] [--search on|off] [--default]
+                                          Configure OpenAI / OpenAI-compatible API backend
+  check-openai                            Test OpenAI API connectivity and model response
+  backend [antigravity|openai]            Show or set the default backend
   install [--copy]                        Install plugin into ~/.gemini/config/plugins/im-bridge
 `);
 }
@@ -161,6 +166,77 @@ async function main() {
       const send = createWechatSender();
       await send({ target, sessionKey: `wechat:${target}`, text, filePath, contextToken: latest?.contextToken || '' });
       printJson({ ok: true, target, text, filePath: filePath || null });
+      break;
+    }
+
+    case 'set-openai': {
+      const cfg = loadConfig();
+      let setDefault = false;
+      for (let i = 0; i < args.length; i += 1) {
+        const flag = args[i];
+        const next = args[i + 1];
+        if (flag === '--api-key' && next !== undefined) {
+          cfg.backends.openai.apiKey = next.trim();
+          i += 1;
+        } else if (flag === '--base-url' && next !== undefined) {
+          cfg.backends.openai.baseUrl = next.trim();
+          i += 1;
+        } else if (flag === '--model' && next !== undefined) {
+          cfg.backends.openai.model = next.trim();
+          i += 1;
+        } else if (flag === '--mode' && next !== undefined) {
+          const mode = next.trim().toLowerCase();
+          if (mode !== 'auto' && mode !== 'chat' && mode !== 'responses') {
+            throw new Error('--mode must be "auto", "chat", or "responses"');
+          }
+          cfg.backends.openai.apiMode = mode;
+          i += 1;
+        } else if (flag === '--search' && next !== undefined) {
+          const val = next.trim().toLowerCase();
+          if (val !== 'on' && val !== 'off' && val !== 'true' && val !== 'false') {
+            throw new Error('--search must be "on" or "off"');
+          }
+          cfg.backends.openai.webSearch = val === 'on' || val === 'true';
+          i += 1;
+        } else if (flag === '--default') {
+          setDefault = true;
+        } else {
+          throw new Error(`Unknown or incomplete option for set-openai: ${flag}`);
+        }
+      }
+      if (setDefault) {
+        cfg.defaultBackend = 'openai';
+      }
+      const saved = saveConfig(cfg);
+      printJson({ ok: true, config: redactConfig(saved) });
+      break;
+    }
+
+    case 'check-openai': {
+      const cfg = loadConfig();
+      const res = await checkOpenAiConnection({ config: cfg });
+      printJson(res);
+      if (!res.ok) process.exitCode = 1;
+      break;
+    }
+
+    case 'backend': {
+      const requested = args[0]?.trim().toLowerCase();
+      const cfg = loadConfig();
+      if (!requested) {
+        const redacted = redactConfig(cfg);
+        printJson({
+          defaultBackend: redacted.defaultBackend,
+          openai: redacted.backends.openai,
+        });
+        break;
+      }
+      if (requested !== 'antigravity' && requested !== 'openai') {
+        throw new Error('Usage: im-bridge backend [antigravity|openai]');
+      }
+      cfg.defaultBackend = requested;
+      const saved = saveConfig(cfg);
+      printJson({ ok: true, defaultBackend: saved.defaultBackend });
       break;
     }
 

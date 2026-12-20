@@ -1,6 +1,7 @@
 import { isSenderAllowed, loadConfig } from './config.mjs';
 import { handleCommand, parseCommand } from './commands.mjs';
 import { dispatchToAgent, watchFallbackReply } from './agentapi.mjs';
+import { dispatchToOpenAi } from '../backends/openai.mjs';
 import { logger } from './logger.mjs';
 import {
   clearSessionConversation,
@@ -40,6 +41,7 @@ export function createRouter({
     clearSessionConversation,
   },
   dispatcher = dispatchToAgent,
+  openaiDispatcher = dispatchToOpenAi,
   fallbackWatcher = watchFallbackReply,
   senders = {},
 } = {}) {
@@ -83,6 +85,46 @@ export function createRouter({
           });
         }
         return { status: 'command', command: parsedCmd.command, replyText: cmdResult.replyText };
+      }
+    }
+
+    const effectiveBackend = session.backend || config.defaultBackend || 'antigravity';
+    if (effectiveBackend === 'openai') {
+      try {
+        const result = await openaiDispatcher({ config, session, msg });
+        if (Array.isArray(result?.nextHistory)) {
+          stateOps.upsertSession(sessionKey, { openaiHistory: result.nextHistory });
+        }
+        if (send && result?.replyText) {
+          await send({
+            target,
+            sessionKey,
+            text: result.replyText,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'replied',
+          backend: 'openai',
+          model: result?.model || '',
+          apiUsed: result?.apiUsed || '',
+          usedSearch: Boolean(result?.usedSearch),
+        };
+      } catch (err) {
+        logger.warn('router', 'OpenAI backend error', { sessionKey, error: err?.message || String(err) });
+        if (send) {
+          await send({
+            target,
+            sessionKey,
+            text: `OpenAI 调用失败：${err?.message || String(err)}`,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'error',
+          backend: 'openai',
+          error: err?.message || String(err),
+        };
       }
     }
 

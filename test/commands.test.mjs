@@ -55,3 +55,48 @@ test('handleCommand supports /new, /reset, /status, /model, /help', () => {
   const rUnknown = handleCommand({ parsed: parseCommand('/unknown'), session, config, state, stateOps: m6.stateOps });
   assert.equal(rUnknown.handled, false);
 });
+
+test('handleCommand supports /backend openai, /search on|off, and OpenAI /model', () => {
+  const noKeyCfg = {
+    defaultBackend: 'antigravity',
+    defaultModel: 'flash',
+    backends: { openai: { apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', webSearch: false } },
+    channels: { wechat: { allowlist: ['u1'] } },
+  };
+  const withKeyCfg = {
+    ...noKeyCfg,
+    backends: { openai: { apiKey: 'sk-ok', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', webSearch: false } },
+  };
+  const localCfg = {
+    ...noKeyCfg,
+    backends: { openai: { apiKey: '', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b', webSearch: false } },
+  };
+  const state = { wechat: { auth_status: 'ok' } };
+  const session = { sessionKey: 'wechat:u1', channel: 'wechat', backend: '', conversationId: '', model: '', openaiModel: '', webSearch: null, openaiHistory: [] };
+
+  const mBlocked = makeMocks();
+  const rBlocked = handleCommand({ parsed: parseCommand('/backend openai'), session, config: noKeyCfg, state, stateOps: mBlocked.stateOps });
+  assert.equal(rBlocked.handled, true);
+  assert.match(rBlocked.replyText, /尚未配置/);
+  assert.equal(mBlocked.calls.length, 0);
+
+  const mKeyOk = makeMocks();
+  const rKeyOk = handleCommand({ parsed: parseCommand('/backend openai'), session, config: withKeyCfg, state, stateOps: mKeyOk.stateOps });
+  assert.equal(rKeyOk.handled, true);
+  assert.deepEqual(mKeyOk.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { backend: 'openai' } }]);
+
+  const mLocalOk = makeMocks();
+  const rLocalOk = handleCommand({ parsed: parseCommand('/backend openai'), session, config: localCfg, state, stateOps: mLocalOk.stateOps });
+  assert.equal(rLocalOk.handled, true);
+  assert.deepEqual(mLocalOk.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { backend: 'openai' } }]);
+
+  const mSearch = makeMocks();
+  const rSearch = handleCommand({ parsed: parseCommand('/search on'), session: { ...session, backend: 'openai' }, config: withKeyCfg, state, stateOps: mSearch.stateOps });
+  assert.equal(rSearch.handled, true);
+  assert.deepEqual(mSearch.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { webSearch: true } }]);
+
+  const mModel = makeMocks();
+  const rModel = handleCommand({ parsed: parseCommand('/model gpt-4o'), session: { ...session, backend: 'openai' }, config: withKeyCfg, state, stateOps: mModel.stateOps });
+  assert.equal(rModel.handled, true);
+  assert.deepEqual(mModel.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { openaiModel: 'gpt-4o' } }]);
+});

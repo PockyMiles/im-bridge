@@ -25,9 +25,13 @@ function mergeState(raw) {
         sessionKey: value.sessionKey || key,
         channel: 'wechat',
         target: value.target || '',
+        backend: value.backend || '',
         conversationId: value.conversationId || '',
         contextToken: value.contextToken || '',
         model: value.model || '',
+        openaiModel: value.openaiModel || '',
+        webSearch: typeof value.webSearch === 'boolean' ? value.webSearch : null,
+        openaiHistory: Array.isArray(value.openaiHistory) ? value.openaiHistory : [],
         lastInboundAt: value.lastInboundAt || 0,
         lastOutboundAt: value.lastOutboundAt || 0,
         lastInboundMsgId: value.lastInboundMsgId || '',
@@ -73,9 +77,13 @@ export function upsertSession(sessionKey, patch) {
     sessionKey,
     channel: 'wechat',
     target: '',
+    backend: '',
     conversationId: '',
     contextToken: '',
     model: '',
+    openaiModel: '',
+    webSearch: null,
+    openaiHistory: [],
     lastInboundAt: 0,
     lastOutboundAt: 0,
     lastInboundMsgId: '',
@@ -87,7 +95,7 @@ export function upsertSession(sessionKey, patch) {
 }
 
 export function clearSessionConversation(sessionKey) {
-  return upsertSession(sessionKey, { conversationId: '' });
+  return upsertSession(sessionKey, { conversationId: '', openaiHistory: [] });
 }
 
 export function findLatestSessionForTarget(target) {
@@ -106,10 +114,14 @@ export function listSessions() {
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
   return Object.values(state.sessions)
     .sort((a, b) => Math.max(b.lastInboundAt || 0, b.lastOutboundAt || 0) - Math.max(a.lastInboundAt || 0, a.lastOutboundAt || 0))
-    .map((s) => ({
-      ...s,
-      wechatWindowActive: Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS),
-    }));
+    .map((s) => {
+      const { openaiHistory, ...rest } = s;
+      return {
+        ...rest,
+        openaiHistoryTurns: Math.floor((Array.isArray(openaiHistory) ? openaiHistory.length : 0) / 2),
+        wechatWindowActive: Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS),
+      };
+    });
 }
 
 export function recordOutboundMessage(target, text, sessionKey = '') {
