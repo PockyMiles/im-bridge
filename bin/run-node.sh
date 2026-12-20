@@ -31,7 +31,7 @@ elif [ -x "/usr/local/bin/node" ]; then
 fi
 
 if [ -z "${NODE_BIN}" ]; then
-  echo "antigravity-im-bridge: unable to locate node binary" >&2
+  echo "im-bridge: unable to locate node binary" >&2
   exit 127
 fi
 

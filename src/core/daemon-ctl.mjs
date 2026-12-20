@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ensureDataDir, getDataDir, getLogPath, writeFileAtomic } from './config.mjs';
 
-export const DEFAULT_LAUNCHD_LABEL = 'com.antigravity.im-bridge';
+export const DEFAULT_LAUNCHD_LABEL = 'com.im-bridge.daemon';
 export const DEFAULT_SYSTEMD_UNIT = 'im-bridge.service';
 
 export function getDaemonPidPath() {

@@ -21,8 +21,8 @@
 ### 方式 A：作为 Antigravity 插件使用
 
 ```bash
-git clone https://github.com/PockyMiles/antigravity-im-bridge.git
-cd antigravity-im-bridge
+git clone https://github.com/PockyMiles/im-bridge.git
+cd im-bridge
 npm install
 npm test
 node src/cli/index.mjs install
@@ -37,8 +37,8 @@ node src/cli/index.mjs install
 ### 方式 B：作为 Codex CLI 桥接使用（脱离 Antigravity）
 
 ```bash
-git clone https://github.com/PockyMiles/antigravity-im-bridge.git
-cd antigravity-im-bridge
+git clone https://github.com/PockyMiles/im-bridge.git
+cd im-bridge
 npm install
 
 # 1. 注册 Codex MCP Server、安装 Skill 到 ~/.codex/skills/im-bridge，并设为默认后端

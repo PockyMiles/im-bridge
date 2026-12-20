@@ -29,7 +29,7 @@ test('buildLaunchdPlist and buildSystemdUnit emit valid portable configs', () =>
   const dataDir = '/var/lib/im-bridge';
 
   const plist = buildLaunchdPlist({ repoRoot, dataDir });
-  assert.match(plist, /com\.antigravity\.im-bridge/);
+  assert.match(plist, /com\.im-bridge\.daemon/);
   assert.match(plist, /\/opt\/im-bridge\/bin\/run-node\.sh/);
   assert.match(plist, /\/opt\/im-bridge\/src\/daemon\/index\.mjs/);
   assert.match(plist, /IM_BRIDGE_DATA_DIR/);
