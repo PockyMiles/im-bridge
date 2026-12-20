@@ -1,0 +1,20 @@
+{
+  "name": "antigravity-im-bridge",
+  "version": "0.1.0",
+  "description": "Antigravity native plugin connecting WeChat (iLink Bot API) and macOS iMessage with a background sidecar, stdio MCP server, and setup skill.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "cli": "node src/cli/index.mjs",
+    "daemon": "node src/daemon/index.mjs",
+    "mcp": "node src/mcp/server.mjs"
+  }
+}

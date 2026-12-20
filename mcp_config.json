@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "im-bridge": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec \"$HOME/.gemini/config/plugins/im-bridge/bin/run-node.sh\" \"$HOME/.gemini/config/plugins/im-bridge/src/mcp/server.mjs\""
+      ]
+    }
+  }
+}

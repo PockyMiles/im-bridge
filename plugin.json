@@ -1,0 +1,12 @@
+{
+  "name": "im-bridge",
+  "displayName": "IM Bridge (WeChat & iMessage)",
+  "description": "Connect Antigravity to WeChat (iLink Bot QR login) and macOS iMessage with a background daemon, bidirectional text/media messaging, proactive MCP push tools, and sender allowlists.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Set up IM Bridge and log in to WeChat with a QR code",
+    "Configure macOS iMessage bridge and add my phone number to the allowlist",
+    "Check IM Bridge status and list active WeChat / iMessage sessions"
+  ]
+}

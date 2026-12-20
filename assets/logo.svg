@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="imBridgeGreen" x1="16" y1="20" x2="72" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="imBridgeBlue" x1="56" y1="48" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <!-- Left chat bubble (WeChat side) -->
+  <path d="M22 24h46c6.627 0 12 5.373 12 12v28c0 6.627-5.373 12-12 12H42l-16 14v-14h-4c-6.627 0-12-5.373-12-12V36c0-6.627 5.373-12 12-12Z" fill="url(#imBridgeGreen)" stroke="#064E3B" stroke-width="2.5" stroke-linejoin="round" transform="translate(6 0)"/>
+  <!-- Right chat bubble (iMessage side) -->
+  <path d="M58 50h46c6.627 0 12 5.373 12 12v28c0 6.627-5.373 12-12 12h-4v14l-16-14H58c-6.627 0-12-5.373-12-12V62c0-6.627 5.373-12 12-12Z" fill="url(#imBridgeBlue)" stroke="#1E3A8A" stroke-width="2.5" stroke-linejoin="round" transform="translate(-4 -2)"/>
+  <!-- Bridge dots / bidirectional spark inside overlap -->
+  <path d="M56 72h18m0 0-5-5m5 5-5 5" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74 84H56m0 0 5-5m-5 5 5 5" stroke="#E0F2FE" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Left bubble minimal dots -->
+  <circle cx="34" cy="48" r="3.5" fill="#FFFFFF"/>
+  <circle cx="46" cy="48" r="3.5" fill="#FFFFFF"/>
+  <circle cx="58" cy="48" r="3.5" fill="#FFFFFF"/>
+</svg>

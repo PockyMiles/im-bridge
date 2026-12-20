@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { createDefaultConfig, saveConfig } from '../src/core/config.mjs';
+import { createRouter } from '../src/core/router.mjs';
+import { getSession } from '../src/core/state.mjs';
+
+let tmpDir;
+
+beforeEach(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'im-bridge-router-'));
+  process.env.IM_BRIDGE_DATA_DIR = tmpDir;
+});
+
+afterEach(() => {
+  delete process.env.IM_BRIDGE_DATA_DIR;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('router enforces allowlist, persists context_token, handles /new, and routes new vs follow-up', async () => {
+  const cfg = createDefaultConfig();
+  cfg.channels.wechat.enabled = true;
+  cfg.channels.wechat.allowlist = ['owner@im.wechat'];
+  saveConfig(cfg);
+
+  const dispatched = [];
+  const sent = [];
+
+  const router = createRouter({
+    dispatcher: async ({ session, prompt, model }) => {
+      dispatched.push({ conversationId: session.conversationId, prompt, model });
+      return session.conversationId
+        ? { conversationId: session.conversationId, created: false }
+        : { conversationId: `conv-${dispatched.length}`, created: true };
+    },
+    fallbackWatcher: () => ({ cancel: () => {} }),
+    senders: {
+      wechat: async (payload) => sent.push(payload),
+    },
+  });
+
+  // 1. Blocked non-allowlisted sender
+  const rBlocked = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'stranger@im.wechat',
+    target: 'stranger@im.wechat',
+    sessionKey: 'wechat:stranger@im.wechat',
+    text: 'hello',
+    attachments: [],
+    contextToken: 'ctx-bad',
+  });
+  assert.equal(rBlocked.status, 'denied');
+  assert.equal(dispatched.length, 0);
+
+  // 2. First allowlisted message creates conversation & stores contextToken
+  const r1 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'Summarize today',
+    attachments: [{ path: '/tmp/a.png', kind: 'image', fileName: 'a.png' }],
+    contextToken: 'ctx-1',
+  });
+  assert.equal(r1.status, 'dispatched');
+  assert.equal(r1.conversationId, 'conv-1');
+  assert.equal(r1.created, true);
+  assert.match(dispatched[0].prompt, /channel=wechat/);
+  assert.match(dispatched[0].prompt, /\/tmp\/a\.png/);
+  assert.equal(getSession('wechat:owner@im.wechat').contextToken, 'ctx-1');
+
+  // 3. Follow-up message reuses conv-1 and updates contextToken
+  const r2 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'More details',
+    attachments: [],
+    contextToken: 'ctx-2',
+  });
+  assert.equal(r2.created, false);
+  assert.equal(dispatched[1].conversationId, 'conv-1');
+  assert.equal(getSession('wechat:owner@im.wechat').contextToken, 'ctx-2');
+
+  // 4. /new resets conversationId without dispatching
+  const rNew = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/new',
+    attachments: [],
+    contextToken: 'ctx-3',
+  });
+  assert.equal(rNew.status, 'command');
+  assert.equal(getSession('wechat:owner@im.wechat').conversationId, '');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].contextToken, 'ctx-3');
+  assert.equal(dispatched.length, 2);
+
+  // 5. Next message creates a fresh conversation
+  const r3 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'Start over',
+    attachments: [],
+    contextToken: 'ctx-4',
+  });
+  assert.equal(r3.created, true);
+  assert.equal(r3.conversationId, 'conv-3');
+});
