@@ -69,6 +69,9 @@ export function startIMessageAdapter({ router, signal, dbPath = getDefaultChatDb
   signal?.addEventListener('abort', onAbort, { once: true });
 
   const loop = (async () => {
+    const recentInbound = new Map();
+    const DEDUP_TTL_MS = 15_000;
+
     while (running && !controller.signal.aborted) {
       const cfg = loadConfig();
       const im = cfg.channels.imessage;
@@ -93,6 +96,11 @@ export function startIMessageAdapter({ router, signal, dbPath = getDefaultChatDb
         const rows = fetchNewMessages(dbPath, afterRowId);
         let maxSeen = afterRowId;
 
+        const now = Date.now();
+        for (const [k, ts] of recentInbound.entries()) {
+          if (now - ts > DEDUP_TTL_MS) recentInbound.delete(k);
+        }
+
         for (const msg of rows) {
           if (msg.rowId > maxSeen) maxSeen = msg.rowId;
           let text = msg.text || '';
@@ -103,12 +111,15 @@ export function startIMessageAdapter({ router, signal, dbPath = getDefaultChatDb
           const target = msg.chatGuid || msg.senderId;
           const senderId = msg.senderId || msg.chatIdentifier;
 
+          // Check bot-sent echo guard for BOTH isFromMe=true AND isFromMe=false,
+          // because Apple echoes self-chat messages back with is_from_me=0.
+          if (isRecentlySentByBot(target, text) || isRecentlySentByBot(senderId, text)) {
+            continue;
+          }
+
+          const prefix = String(im.selfPrefix || '@ag').trim();
           if (msg.isFromMe) {
             if (!im.allowSelfChat) continue;
-            if (isRecentlySentByBot(target, text) || isRecentlySentByBot(senderId, text)) {
-              continue; // Prevent self-reply loop.
-            }
-            const prefix = String(im.selfPrefix || '@ag').trim();
             if (text.startsWith('/')) {
               // Allow slash commands in self-chat.
             } else if (prefix && text.toLowerCase().startsWith(prefix.toLowerCase())) {
@@ -117,6 +128,18 @@ export function startIMessageAdapter({ router, signal, dbPath = getDefaultChatDb
             } else {
               continue;
             }
+          } else if (im.allowSelfChat && prefix && text.toLowerCase().startsWith(prefix.toLowerCase())) {
+            text = text.slice(prefix.length).trim();
+            if (!text && attachments.length === 0) continue;
+          }
+
+          const dedupKey = `${target}|${text.trim()}`;
+          if (text.trim()) {
+            const seenAt = recentInbound.get(dedupKey);
+            if (seenAt && Date.now() - seenAt <= DEDUP_TTL_MS) {
+              continue; // Skip duplicate self-chat echo row.
+            }
+            recentInbound.set(dedupKey, Date.now());
           }
 
           await router.handleInboundMessage({

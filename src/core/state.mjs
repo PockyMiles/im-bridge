@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { ensureDataDir, getStatePath, writeFileAtomic } from './config.mjs';
+import { ensureDataDir, getStatePath, normalizeIdentifier, writeFileAtomic } from './config.mjs';
 
 const MAX_RECENT_SENT = 50;
 
@@ -150,15 +150,24 @@ export function recordOutboundMessage(channel, target, text, sessionKey = '') {
   return state.sessions[resolvedKey];
 }
 
-export function isRecentlySentByBot(target, text, windowMs = 60_000) {
+function stripChatGuidPrefix(id) {
+  return String(id ?? '').trim().replace(/^(?:iMessage|SMS|any);[+-];/i, '');
+}
+
+export function isRecentlySentByBot(target, text, windowMs = 120_000) {
   const state = loadState();
   const now = Date.now();
   const trimmed = String(text ?? '').trim();
   if (!trimmed) return false;
 
+  const normTarget = normalizeIdentifier('imessage', stripChatGuidPrefix(target));
+
   return state.imessage.recent_sent.some((entry) => {
     if (now - (entry.at || 0) > windowMs) return false;
-    if (entry.target && target && entry.target !== target) return false;
+    if (entry.target && target) {
+      const normEntryTarget = normalizeIdentifier('imessage', stripChatGuidPrefix(entry.target));
+      if (entry.target !== target && normEntryTarget !== normTarget) return false;
+    }
     return entry.text === trimmed;
   });
 }

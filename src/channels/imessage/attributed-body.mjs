@@ -1,14 +1,30 @@
 const APPLE_EPOCH_MS = 978307200000; // 2001-01-01T00:00:00.000Z
+const NS_THRESHOLD = 1_000_000_000_000n;
 
 export function appleTimestampToMs(dateVal) {
-  if (dateVal === null || dateVal === undefined) return 0;
-  const n = Number(dateVal);
-  if (!Number.isFinite(n) || n === 0) return 0;
-  // macOS High Sierra+ stores nanoseconds since 2001-01-01; older versions store seconds.
-  if (Math.abs(n) >= 1e12) {
-    return APPLE_EPOCH_MS + Math.floor(n / 1e6);
+  if (dateVal === null || dateVal === undefined || dateVal === '') return 0;
+
+  let big;
+  if (typeof dateVal === 'bigint') {
+    big = dateVal;
+  } else if (typeof dateVal === 'string') {
+    const trimmed = dateVal.trim();
+    if (!/^-?\d+$/.test(trimmed)) return 0;
+    big = BigInt(trimmed);
+  } else if (typeof dateVal === 'number') {
+    if (!Number.isFinite(dateVal) || dateVal === 0) return 0;
+    big = BigInt(Math.trunc(dateVal));
+  } else {
+    return 0;
   }
-  return APPLE_EPOCH_MS + Math.floor(n * 1000);
+
+  if (big === 0n) return 0;
+  const abs = big < 0n ? -big : big;
+  // macOS High Sierra+ stores nanoseconds since 2001-01-01; older versions store seconds.
+  if (abs >= NS_THRESHOLD) {
+    return APPLE_EPOCH_MS + Number(big / 1_000_000n);
+  }
+  return APPLE_EPOCH_MS + Number(big * 1000n);
 }
 
 function cleanExtractedText(raw) {

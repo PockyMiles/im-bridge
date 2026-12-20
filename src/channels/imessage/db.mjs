@@ -89,7 +89,7 @@ export function fetchNewMessages(dbPath = getDefaultChatDbPath(), afterRowId = 0
         m.text AS text,
         m.attributedBody AS attributedBody,
         m.is_from_me AS isFromMe,
-        m.date AS dateVal,
+        CAST(m.date AS TEXT) AS dateVal,
         m.service AS serviceName,
         m.cache_has_attachments AS hasAttachments,
         h.id AS handleId,
