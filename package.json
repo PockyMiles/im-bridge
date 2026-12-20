@@ -1,6 +1,6 @@
 {
   "name": "antigravity-im-bridge",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Antigravity native plugin connecting WeChat (official iLink Bot API) with a background sidecar, stdio MCP server, and setup skill.",
   "type": "module",
   "private": true,
