@@ -110,3 +110,58 @@ test('handleCommand supports /backend openai, /search on|off, and OpenAI /model'
   assert.equal(rModel.handled, true);
   assert.deepEqual(mModel.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { openaiModel: 'gpt-4o' } }]);
 });
+
+test('handleCommand supports /backend codex, /status, and Codex /model', () => {
+  const missingCfg = {
+    defaultBackend: 'antigravity',
+    defaultModel: 'flash',
+    backends: {
+      codex: { bin: '/nonexistent/path/to/codex', workspace: '/tmp', model: 'gpt-5-codex', sandbox: 'workspace-write', fullAuto: false },
+      openai: { apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', webSearch: false },
+    },
+    channels: { wechat: { allowlist: ['u1'] } },
+  };
+  const readyCfg = {
+    ...missingCfg,
+    backends: {
+      ...missingCfg.backends,
+      codex: { ...missingCfg.backends.codex, bin: process.execPath },
+    },
+  };
+  const state = { wechat: { auth_status: 'ok' } };
+  const session = { sessionKey: 'wechat:u1', channel: 'wechat', backend: '', codexThreadId: 'thr-9', codexModel: '', model: '' };
+
+  const mBlocked = makeMocks();
+  const rBlocked = handleCommand({ parsed: parseCommand('/backend codex'), session, config: missingCfg, state, stateOps: mBlocked.stateOps });
+  assert.equal(rBlocked.handled, true);
+  assert.match(rBlocked.replyText, /未检测到本机 Codex CLI/);
+  assert.equal(mBlocked.calls.length, 0);
+
+  const mReady = makeMocks();
+  const rReady = handleCommand({ parsed: parseCommand('/backend codex'), session, config: readyCfg, state, stateOps: mReady.stateOps });
+  assert.equal(rReady.handled, true);
+  assert.deepEqual(mReady.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { backend: 'codex' } }]);
+
+  const mStatus = makeMocks();
+  const rStatus = handleCommand({
+    parsed: parseCommand('/status'),
+    session: { ...session, backend: 'codex' },
+    config: readyCfg,
+    state,
+    stateOps: mStatus.stateOps,
+  });
+  assert.equal(rStatus.handled, true);
+  assert.match(rStatus.replyText, /thr-9/);
+  assert.match(rStatus.replyText, /gpt-5-codex/);
+
+  const mModel = makeMocks();
+  const rModel = handleCommand({
+    parsed: parseCommand('/model o3'),
+    session: { ...session, backend: 'codex' },
+    config: readyCfg,
+    state,
+    stateOps: mModel.stateOps,
+  });
+  assert.equal(rModel.handled, true);
+  assert.deepEqual(mModel.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { codexModel: 'o3' } }]);
+});

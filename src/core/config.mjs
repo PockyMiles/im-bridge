@@ -78,6 +78,16 @@ export function createDefaultConfig() {
     defaultModel: 'flash',
     defaultWorkspace: '',
     backends: {
+      codex: {
+        bin: '',
+        workspace: '',
+        model: '',
+        sandbox: 'workspace-write',
+        fullAuto: false,
+        skipGitRepoCheck: true,
+        timeoutMs: 300000,
+        extraArgs: [],
+      },
       openai: {
         apiKey: '',
         baseUrl: 'https://api.openai.com/v1',
@@ -102,11 +112,26 @@ export function createDefaultConfig() {
   };
 }
 
+const VALID_BACKENDS = new Set(['antigravity', 'codex', 'openai']);
+const VALID_CODEX_SANDBOXES = new Set(['read-only', 'workspace-write', 'danger-full-access']);
+
 function mergeConfig(raw) {
   const base = createDefaultConfig();
   if (!raw || typeof raw !== 'object') return base;
   const rawBackend = typeof raw.defaultBackend === 'string' ? raw.defaultBackend.trim().toLowerCase() : '';
-  const defaultBackend = rawBackend === 'openai' || rawBackend === 'antigravity' ? rawBackend : base.defaultBackend;
+  const defaultBackend = VALID_BACKENDS.has(rawBackend) ? rawBackend : base.defaultBackend;
+
+  const rawCodex = raw.backends?.codex && typeof raw.backends.codex === 'object' ? raw.backends.codex : {};
+  const rawSandbox = typeof rawCodex.sandbox === 'string' ? rawCodex.sandbox.trim().toLowerCase() : '';
+  const sandbox = VALID_CODEX_SANDBOXES.has(rawSandbox) ? rawSandbox : base.backends.codex.sandbox;
+  const rawTimeout = Number(rawCodex.timeoutMs);
+  const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout >= 5000
+    ? Math.min(Math.floor(rawTimeout), 1_800_000)
+    : base.backends.codex.timeoutMs;
+  const extraArgs = Array.isArray(rawCodex.extraArgs)
+    ? rawCodex.extraArgs.map((v) => String(v ?? '').trim()).filter(Boolean)
+    : base.backends.codex.extraArgs;
+
   const rawOpenAi = raw.backends?.openai && typeof raw.backends.openai === 'object' ? raw.backends.openai : {};
   const rawMode = typeof rawOpenAi.apiMode === 'string' ? rawOpenAi.apiMode.trim().toLowerCase() : '';
   const apiMode = rawMode === 'auto' || rawMode === 'chat' || rawMode === 'responses' ? rawMode : base.backends.openai.apiMode;
@@ -117,6 +142,20 @@ function mergeConfig(raw) {
     defaultModel: typeof raw.defaultModel === 'string' && raw.defaultModel.trim() ? raw.defaultModel.trim() : base.defaultModel,
     defaultWorkspace: typeof raw.defaultWorkspace === 'string' ? raw.defaultWorkspace : base.defaultWorkspace,
     backends: {
+      codex: {
+        ...base.backends.codex,
+        ...rawCodex,
+        bin: typeof rawCodex.bin === 'string' ? rawCodex.bin.trim() : base.backends.codex.bin,
+        workspace: typeof rawCodex.workspace === 'string' ? rawCodex.workspace.trim() : base.backends.codex.workspace,
+        model: typeof rawCodex.model === 'string' ? rawCodex.model.trim() : base.backends.codex.model,
+        sandbox,
+        fullAuto: typeof rawCodex.fullAuto === 'boolean' ? rawCodex.fullAuto : base.backends.codex.fullAuto,
+        skipGitRepoCheck: typeof rawCodex.skipGitRepoCheck === 'boolean'
+          ? rawCodex.skipGitRepoCheck
+          : base.backends.codex.skipGitRepoCheck,
+        timeoutMs,
+        extraArgs,
+      },
       openai: {
         ...base.backends.openai,
         ...rawOpenAi,
@@ -148,6 +187,59 @@ function mergeConfig(raw) {
   };
 }
 
+function isExecutableFile(filePath) {
+  if (!filePath) return false;
+  try {
+    const st = fs.statSync(filePath);
+    if (!st.isFile()) return false;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveCodexBin(config) {
+  const expandHome = (p) => {
+    const s = String(p || '').trim();
+    if (!s) return '';
+    if (s === '~') return os.homedir();
+    if (s.startsWith('~/')) return path.join(os.homedir(), s.slice(2));
+    return s;
+  };
+
+  const explicit = expandHome(config?.backends?.codex?.bin || process.env.IM_BRIDGE_CODEX_BIN || '');
+  if (explicit) {
+    return isExecutableFile(explicit) ? path.resolve(explicit) : '';
+  }
+
+  const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  const pathEnv = process.env.PATH || '';
+  for (const dir of pathEnv.split(path.delimiter)) {
+    const trimmed = dir.trim();
+    if (!trimmed) continue;
+    const candidate = path.join(trimmed, exeName);
+    if (isExecutableFile(candidate)) return path.resolve(candidate);
+  }
+
+  const home = os.homedir();
+  const fallbacks = [
+    path.join(home, '.local', 'bin', exeName),
+    path.join(home, '.npm-global', 'bin', exeName),
+    path.join(home, '.local', 'node', 'bin', exeName),
+    '/opt/homebrew/bin/codex',
+    '/usr/local/bin/codex',
+  ];
+  for (const candidate of fallbacks) {
+    if (isExecutableFile(candidate)) return path.resolve(candidate);
+  }
+  return '';
+}
+
+export function isCodexConfigured(config) {
+  return Boolean(resolveCodexBin(config));
+}
+
 export function resolveOpenAiApiKey(config) {
   return (config?.backends?.openai?.apiKey || process.env.OPENAI_API_KEY || '').trim();
 }
@@ -176,9 +268,15 @@ export function redactConfig(config) {
   const c = mergeConfig(config);
   const storedKey = c.backends.openai.apiKey;
   const resolvedKey = resolveOpenAiApiKey(c);
+  const resolvedCodex = resolveCodexBin(c);
   return {
     ...c,
     backends: {
+      codex: {
+        ...c.backends.codex,
+        resolvedBin: resolvedCodex,
+        available: Boolean(resolvedCodex),
+      },
       openai: {
         ...c.backends.openai,
         apiKey: storedKey

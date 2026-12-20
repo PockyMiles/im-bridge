@@ -239,3 +239,85 @@ test('router delivers deferred pending_welcome_menu once without duplicating exp
   assert.match(sent[0].text, /使用菜单/);
   assert.equal(loadState().wechat.pending_welcome_menu, false);
 });
+
+test('router switches session to Codex backend, persists codexThreadId, replies directly, and /new clears it', async () => {
+  const cfg = createDefaultConfig();
+  cfg.channels.wechat.enabled = true;
+  cfg.channels.wechat.allowlist = ['owner@im.wechat'];
+  cfg.backends.codex.bin = process.execPath;
+  saveConfig(cfg);
+
+  const agCalls = [];
+  const codexCalls = [];
+  const sent = [];
+
+  const router = createRouter({
+    dispatcher: async () => {
+      agCalls.push(1);
+      return { conversationId: 'conv-ag', created: true };
+    },
+    codexDispatcher: async ({ session, msg }) => {
+      codexCalls.push({ threadId: session.codexThreadId, text: msg.text });
+      return {
+        replyText: `Codex reply: ${msg.text}`,
+        threadId: session.codexThreadId || 'thr-router-1',
+        model: 'gpt-5-codex',
+        resumed: Boolean(session.codexThreadId),
+      };
+    },
+    fallbackWatcher: () => ({ cancel: () => {} }),
+    senders: {
+      wechat: async (payload) => sent.push(payload),
+    },
+  });
+
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/backend codex',
+    attachments: [],
+    contextToken: 'ctx-c1',
+  });
+
+  const r1 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'Check tests',
+    attachments: [],
+    contextToken: 'ctx-c2',
+  });
+  assert.equal(r1.status, 'replied');
+  assert.equal(r1.backend, 'codex');
+  assert.equal(r1.threadId, 'thr-router-1');
+  assert.equal(r1.resumed, false);
+  assert.equal(agCalls.length, 0);
+  assert.equal(getSession('wechat:owner@im.wechat').codexThreadId, 'thr-router-1');
+  assert.equal(sent[sent.length - 1].text, 'Codex reply: Check tests');
+
+  const r2 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'Fix failure',
+    attachments: [],
+    contextToken: 'ctx-c3',
+  });
+  assert.equal(r2.resumed, true);
+  assert.equal(codexCalls[1].threadId, 'thr-router-1');
+
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/new',
+    attachments: [],
+    contextToken: 'ctx-c4',
+  });
+  assert.equal(getSession('wechat:owner@im.wechat').codexThreadId, '');
+});

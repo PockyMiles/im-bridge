@@ -29,6 +29,8 @@ function mergeState(raw) {
         target: value.target || '',
         backend: value.backend || '',
         conversationId: value.conversationId || '',
+        codexThreadId: value.codexThreadId || '',
+        codexModel: value.codexModel || '',
         contextToken: value.contextToken || '',
         model: value.model || '',
         openaiModel: value.openaiModel || '',
@@ -81,6 +83,8 @@ export function upsertSession(sessionKey, patch) {
     target: '',
     backend: '',
     conversationId: '',
+    codexThreadId: '',
+    codexModel: '',
     contextToken: '',
     model: '',
     openaiModel: '',
@@ -97,7 +101,7 @@ export function upsertSession(sessionKey, patch) {
 }
 
 export function clearSessionConversation(sessionKey) {
-  return upsertSession(sessionKey, { conversationId: '', openaiHistory: [] });
+  return upsertSession(sessionKey, { conversationId: '', openaiHistory: [], codexThreadId: '' });
 }
 
 export function findLatestSessionForTarget(target) {

@@ -1,6 +1,7 @@
 import { isSenderAllowed, loadConfig } from './config.mjs';
 import { handleCommand, parseCommand } from './commands.mjs';
 import { dispatchToAgent, watchFallbackReply } from './agentapi.mjs';
+import { dispatchToCodex } from '../backends/codex.mjs';
 import { dispatchToOpenAi } from '../backends/openai.mjs';
 import { logger } from './logger.mjs';
 import { buildConnectMenu } from './menu.mjs';
@@ -44,6 +45,7 @@ export function createRouter({
     updateWechatState,
   },
   dispatcher = dispatchToAgent,
+  codexDispatcher = dispatchToCodex,
   openaiDispatcher = dispatchToOpenAi,
   fallbackWatcher = watchFallbackReply,
   senders = {},
@@ -117,6 +119,45 @@ export function createRouter({
     }
 
     const effectiveBackend = session.backend || config.defaultBackend || 'antigravity';
+    if (effectiveBackend === 'codex') {
+      try {
+        const result = await codexDispatcher({ config, session, msg });
+        if (result?.threadId && result.threadId !== session.codexThreadId) {
+          stateOps.upsertSession(sessionKey, { codexThreadId: result.threadId });
+        }
+        if (send && result?.replyText) {
+          await send({
+            target,
+            sessionKey,
+            text: result.replyText,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'replied',
+          backend: 'codex',
+          threadId: result?.threadId || '',
+          model: result?.model || '',
+          resumed: Boolean(result?.resumed),
+        };
+      } catch (err) {
+        logger.warn('router', 'Codex backend error', { sessionKey, error: err?.message || String(err) });
+        if (send) {
+          await send({
+            target,
+            sessionKey,
+            text: `Codex 调用失败：${err?.message || String(err)}`,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'error',
+          backend: 'codex',
+          error: err?.message || String(err),
+        };
+      }
+    }
+
     if (effectiveBackend === 'openai') {
       try {
         const result = await openaiDispatcher({ config, session, msg });

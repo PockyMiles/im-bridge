@@ -1,14 +1,23 @@
 #!/bin/sh
 set -eu
 
-# Ensure agentapi is resolvable even outside a sidecar environment.
-if [ -d "${HOME}/.gemini/antigravity/bin" ]; then
-  case ":${PATH:-}:" in
-    *":${HOME}/.gemini/antigravity/bin:"*) ;;
-    *) PATH="${HOME}/.gemini/antigravity/bin:${PATH:-/usr/bin:/bin}" ;;
-  esac
-  export PATH
-fi
+# Ensure agentapi, node, and codex are resolvable under sidecar, launchd, and systemd.
+for dir in \
+  "${HOME}/.gemini/antigravity/bin" \
+  "${HOME}/.local/bin" \
+  "${HOME}/.npm-global/bin" \
+  "${HOME}/.local/node/bin" \
+  "/opt/homebrew/bin" \
+  "/usr/local/bin"
+do
+  if [ -d "${dir}" ]; then
+    case ":${PATH:-}:" in
+      *":${dir}:"*) ;;
+      *) PATH="${dir}:${PATH:-/usr/bin:/bin}" ;;
+    esac
+  fi
+done
+export PATH
 
 NODE_BIN=""
 if command -v node >/dev/null 2>&1; then

@@ -27,9 +27,17 @@ test('buildConnectMenu reflects active backend/model and includes commands & usa
   assert.match(agMenu, /已连接/);
   assert.match(agMenu, /Antigravity（模型：flash）/);
   assert.match(agMenu, /\/menu/);
+  assert.match(agMenu, /\/backend codex/);
   assert.match(agMenu, /\/backend openai/);
   assert.match(agMenu, /\/search on \| off/);
   assert.match(agMenu, /使用方法/);
+
+  const codexMenu = buildConnectMenu({
+    config: cfg,
+    session: { backend: 'codex', codexModel: 'gpt-5-codex' },
+    connected: false,
+  });
+  assert.match(codexMenu, /Codex（模型：gpt-5-codex）/);
 
   const oaMenu = buildConnectMenu({
     config: cfg,

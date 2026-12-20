@@ -5,6 +5,9 @@
   "type": "module",
   "private": true,
   "license": "MIT",
+  "bin": {
+    "im-bridge": "src/cli/index.mjs"
+  },
   "engines": {
     "node": ">=22.5.0"
   },
