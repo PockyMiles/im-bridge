@@ -50,8 +50,19 @@ export function writeFileAtomic(filePath, content, mode = 0o600) {
 
 export function createDefaultConfig() {
   return {
+    defaultBackend: 'antigravity',
     defaultModel: 'flash',
     defaultWorkspace: '',
+    backends: {
+      gemini: {
+        apiKey: '',
+        baseUrl: 'https://generativelanguage.googleapis.com',
+        model: 'gemini-2.5-flash',
+        googleSearch: true,
+        systemInstruction: 'You are a helpful AI assistant replying over WeChat / iMessage. Keep replies concise and mobile-friendly.',
+        maxHistoryTurns: 20,
+      },
+    },
     channels: {
       wechat: {
         enabled: false,
@@ -75,9 +86,33 @@ export function createDefaultConfig() {
 function mergeConfig(raw) {
   const base = createDefaultConfig();
   if (!raw || typeof raw !== 'object') return base;
+  const rawBackend = typeof raw.defaultBackend === 'string' ? raw.defaultBackend.trim().toLowerCase() : '';
+  const defaultBackend = rawBackend === 'gemini' || rawBackend === 'antigravity' ? rawBackend : base.defaultBackend;
+  const rawGemini = raw.backends?.gemini && typeof raw.backends.gemini === 'object' ? raw.backends.gemini : {};
+  const maxTurns = Number(rawGemini.maxHistoryTurns);
+
   return {
+    defaultBackend,
     defaultModel: typeof raw.defaultModel === 'string' && raw.defaultModel.trim() ? raw.defaultModel.trim() : base.defaultModel,
     defaultWorkspace: typeof raw.defaultWorkspace === 'string' ? raw.defaultWorkspace : base.defaultWorkspace,
+    backends: {
+      gemini: {
+        ...base.backends.gemini,
+        ...rawGemini,
+        apiKey: typeof rawGemini.apiKey === 'string' ? rawGemini.apiKey.trim() : base.backends.gemini.apiKey,
+        baseUrl: typeof rawGemini.baseUrl === 'string' && rawGemini.baseUrl.trim()
+          ? rawGemini.baseUrl.trim().replace(/\/+$/, '')
+          : base.backends.gemini.baseUrl,
+        model: typeof rawGemini.model === 'string' && rawGemini.model.trim()
+          ? rawGemini.model.trim()
+          : base.backends.gemini.model,
+        googleSearch: typeof rawGemini.googleSearch === 'boolean' ? rawGemini.googleSearch : base.backends.gemini.googleSearch,
+        systemInstruction: typeof rawGemini.systemInstruction === 'string'
+          ? rawGemini.systemInstruction
+          : base.backends.gemini.systemInstruction,
+        maxHistoryTurns: Number.isFinite(maxTurns) && maxTurns > 0 ? Math.min(Math.floor(maxTurns), 100) : base.backends.gemini.maxHistoryTurns,
+      },
+    },
     channels: {
       wechat: {
         ...base.channels.wechat,
@@ -95,6 +130,15 @@ function mergeConfig(raw) {
       },
     },
   };
+}
+
+export function resolveGeminiApiKey(config) {
+  return (
+    config?.backends?.gemini?.apiKey
+    || process.env.GEMINI_API_KEY
+    || process.env.GOOGLE_API_KEY
+    || ''
+  ).trim();
 }
 
 export function loadConfig() {
@@ -115,8 +159,21 @@ export function saveConfig(config) {
 
 export function redactConfig(config) {
   const c = mergeConfig(config);
+  const resolvedKey = resolveGeminiApiKey(c);
+  const storedKey = c.backends.gemini.apiKey;
   return {
     ...c,
+    backends: {
+      ...c.backends,
+      gemini: {
+        ...c.backends.gemini,
+        apiKey: storedKey
+          ? `${storedKey.slice(0, 6)}...(${storedKey.length} chars)`
+          : '',
+        hasApiKey: Boolean(resolvedKey),
+        apiKeySource: storedKey ? 'config' : (resolvedKey ? 'env' : 'none'),
+      },
+    },
     channels: {
       ...c.channels,
       wechat: {

@@ -68,9 +68,13 @@ export function upsertSession(sessionKey, patch) {
     sessionKey,
     channel: '',
     target: '',
+    backend: '',
     conversationId: '',
     contextToken: '',
     model: '',
+    geminiModel: '',
+    googleSearch: null,
+    geminiHistory: [],
     lastInboundAt: 0,
     lastOutboundAt: 0,
     lastInboundMsgId: '',
@@ -82,7 +86,7 @@ export function upsertSession(sessionKey, patch) {
 }
 
 export function clearSessionConversation(sessionKey) {
-  return upsertSession(sessionKey, { conversationId: '' });
+  return upsertSession(sessionKey, { conversationId: '', geminiHistory: [] });
 }
 
 export function findLatestSessionForTarget(channel, target) {
@@ -102,12 +106,16 @@ export function listSessions(channelFilter = '') {
   return Object.values(state.sessions)
     .filter((s) => (!channelFilter ? true : s.channel === channelFilter))
     .sort((a, b) => Math.max(b.lastInboundAt || 0, b.lastOutboundAt || 0) - Math.max(a.lastInboundAt || 0, a.lastOutboundAt || 0))
-    .map((s) => ({
-      ...s,
-      wechatWindowActive: s.channel === 'wechat'
-        ? Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS)
-        : undefined,
-    }));
+    .map((s) => {
+      const { geminiHistory, ...rest } = s;
+      return {
+        ...rest,
+        geminiHistoryTurns: Math.floor((Array.isArray(geminiHistory) ? geminiHistory.length : 0) / 2),
+        wechatWindowActive: s.channel === 'wechat'
+          ? Boolean(s.contextToken && s.lastInboundAt && now - s.lastInboundAt < TWENTY_FOUR_HOURS_MS)
+          : undefined,
+      };
+    });
 }
 
 export function recordOutboundMessage(channel, target, text, sessionKey = '') {

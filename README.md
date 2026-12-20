@@ -61,7 +61,23 @@ node src/cli/index.mjs install --copy
 
 首次启动时会自动将 `imessage.last_rowid` 初始化为当前 `MAX(ROWID)`，**不会**重放历史消息。如需给自己发消息测试，可在 `config.json` 将 `allowSelfChat` 设为 `true`，并用前缀 `@ag ` 触发（内建防回环检测）。
 
-### 4. 在 Antigravity 中启用插件
+### 4. 配置直连 Gemini API 后端（可选）
+
+除了默认的本机 **Antigravity** 后端，还可以接入直连 **Gemini API** 后端（支持多轮上下文、图片/PDF/文件原生多模态理解、Google Search 联网搜索）：
+
+```bash
+# 配置 Gemini API Key（加 --default 可设为默认后端）
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs set-gemini --api-key "<YOUR_GEMINI_API_KEY>" --model "gemini-2.5-flash" --search on
+
+# 测试连通性
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs check-gemini
+
+# 查看或切换全局默认后端
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs backend gemini
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs backend antigravity
+```
+
+### 5. 在 Antigravity 中启用插件
 
 因为包含带参数与权限声明的 Sidecar，插件默认处于 **Disabled** 状态。请打开 Antigravity 插件页启用 `im-bridge`：
 
@@ -72,8 +88,10 @@ node src/cli/index.mjs install --copy
 ## 聊天指令
 
 在微信或 iMessage 对话中直接发送：
-- `/new` 或 `/reset`：清空会话映射，下一条消息开启全新的 Antigravity 对话
-- `/status`：查看当前会话 ID、模型与渠道状态
+- `/new` 或 `/reset`：清空会话上下文（Antigravity 对话与 Gemini 历史）
+- `/status`：查看当前后端、会话 ID / 历史轮数、模型与渠道状态
+- `/backend [antigravity|gemini]`：查看或切换当前会话后端
+- `/search [on|off]`：开关 Google Search 联网搜索（Gemini 后端）
 - `/model <flash_lite|flash|pro|model_id>`：切换当前会话的模型
 - `/help`：显示可用指令
 

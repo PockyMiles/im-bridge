@@ -114,3 +114,77 @@ test('router enforces allowlist, persists context_token, handles /new, and route
   assert.equal(r3.created, true);
   assert.equal(r3.conversationId, 'conv-3');
 });
+
+test('router switches session to Gemini backend, persists geminiHistory, and replies directly', async () => {
+  const cfg = createDefaultConfig();
+  cfg.channels.wechat.enabled = true;
+  cfg.channels.wechat.allowlist = ['owner@im.wechat'];
+  cfg.backends.gemini.apiKey = 'AIza-router-test';
+  saveConfig(cfg);
+
+  const agCalls = [];
+  const geminiCalls = [];
+  const sent = [];
+
+  const router = createRouter({
+    dispatcher: async () => {
+      agCalls.push(1);
+      return { conversationId: 'conv-ag', created: true };
+    },
+    geminiDispatcher: async ({ msg, session }) => {
+      geminiCalls.push({ text: msg.text, historyLen: session.geminiHistory?.length || 0 });
+      return {
+        replyText: `Gemini reply: ${msg.text}`,
+        model: 'gemini-2.5-flash',
+        usedSearch: true,
+        nextHistory: [
+          ...(session.geminiHistory || []),
+          { role: 'user', parts: [{ text: msg.text }] },
+          { role: 'model', parts: [{ text: `Gemini reply: ${msg.text}` }] },
+        ],
+      };
+    },
+    fallbackWatcher: () => ({ cancel: () => {} }),
+    senders: {
+      wechat: async (payload) => sent.push(payload),
+    },
+  });
+
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/backend gemini',
+    attachments: [],
+    contextToken: 'ctx-g1',
+  });
+
+  const r1 = await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: 'Latest news?',
+    attachments: [],
+    contextToken: 'ctx-g2',
+  });
+
+  assert.equal(r1.status, 'replied');
+  assert.equal(r1.backend, 'gemini');
+  assert.equal(agCalls.length, 0);
+  assert.equal(geminiCalls.length, 1);
+  assert.equal(sent[sent.length - 1].text, 'Gemini reply: Latest news?');
+  assert.equal(getSession('wechat:owner@im.wechat').geminiHistory.length, 2);
+
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/new',
+    attachments: [],
+    contextToken: 'ctx-g3',
+  });
+  assert.equal(getSession('wechat:owner@im.wechat').geminiHistory.length, 0);
+});

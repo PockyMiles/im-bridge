@@ -55,3 +55,39 @@ test('handleCommand supports /new, /reset, /status, /model, /help', () => {
   const rUnknown = handleCommand({ parsed: parseCommand('/unknown'), session, config, state, stateOps: m6.stateOps });
   assert.equal(rUnknown.handled, false);
 });
+
+test('handleCommand supports /backend and /search switching', () => {
+  const noKeyConfig = {
+    defaultBackend: 'antigravity',
+    defaultModel: 'flash',
+    backends: { gemini: { apiKey: '', model: 'gemini-2.5-flash', googleSearch: true } },
+    channels: { wechat: { allowlist: ['u1'] } },
+  };
+  const withKeyConfig = {
+    ...noKeyConfig,
+    backends: { gemini: { apiKey: 'AIza-secret', model: 'gemini-2.5-flash', googleSearch: true } },
+  };
+  const state = { wechat: { auth_status: 'ok' } };
+  const session = { sessionKey: 'wechat:u1', channel: 'wechat', backend: '', conversationId: '', model: '', geminiModel: '', googleSearch: null, geminiHistory: [] };
+
+  const mBlocked = makeMocks();
+  const rBlocked = handleCommand({ parsed: parseCommand('/backend gemini'), session, config: noKeyConfig, state, stateOps: mBlocked.stateOps });
+  assert.equal(rBlocked.handled, true);
+  assert.match(rBlocked.replyText, /尚未配置/);
+  assert.equal(mBlocked.calls.length, 0);
+
+  const mOk = makeMocks();
+  const rOk = handleCommand({ parsed: parseCommand('/backend gemini'), session, config: withKeyConfig, state, stateOps: mOk.stateOps });
+  assert.equal(rOk.handled, true);
+  assert.deepEqual(mOk.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { backend: 'gemini' } }]);
+
+  const mSearch = makeMocks();
+  const rSearch = handleCommand({ parsed: parseCommand('/search off'), session: { ...session, backend: 'gemini' }, config: withKeyConfig, state, stateOps: mSearch.stateOps });
+  assert.equal(rSearch.handled, true);
+  assert.deepEqual(mSearch.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { googleSearch: false } }]);
+
+  const mGeminiModel = makeMocks();
+  const rGeminiModel = handleCommand({ parsed: parseCommand('/model pro'), session: { ...session, backend: 'gemini' }, config: withKeyConfig, state, stateOps: mGeminiModel.stateOps });
+  assert.equal(rGeminiModel.handled, true);
+  assert.deepEqual(mGeminiModel.calls, [{ op: 'upsert', key: 'wechat:u1', patch: { geminiModel: 'gemini-2.5-pro' } }]);
+});

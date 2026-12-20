@@ -68,7 +68,23 @@ Because `im-bridge` bundles the `im-bridge-daemon` sidecar with requested worksp
 
 Click **Enable**, select the default workspace folder and model tier (`flash` recommended), review the pre-approved MCP permissions, and confirm. The daemon automatically picks up changes to `~/.gemini/antigravity/im-bridge/config.json`.
 
-## 5. Test Delivery & Allowlist Management
+## 5. Direct Gemini API Backend (Optional)
+
+IM Bridge supports switching between the local **Antigravity** backend and a direct **Gemini API** backend (multi-turn context, multimodal image/PDF/file input, and Google Search Grounding):
+
+```bash
+# Configure Gemini API key (add --default to make Gemini the default backend)
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs set-gemini --api-key "<YOUR_GEMINI_API_KEY>" --model "gemini-2.5-flash" --search on
+
+# Verify API connectivity
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs check-gemini
+
+# View or change default backend
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs backend gemini
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs backend antigravity
+```
+
+## 6. Test Delivery & Allowlist Management
 
 - Send a test message (supports `--file <abs-path>` for images/files):
   ```bash
@@ -76,7 +92,9 @@ Click **Enable**, select the default workspace folder and model tier (`flash` re
   ```
 - Manage allowlist via CLI (`allowlist list|add|remove <wechat|imessage> [id]`) or MCP tool `im_bridge_manage_allowlist`.
 - Inbound chat slash commands supported in WeChat & iMessage:
-  - `/new` or `/reset`: start a fresh Antigravity conversation
-  - `/status`: show current session ID, model, and auth status
-  - `/model <flash_lite|flash|pro|model_id>`: switch model tier for that chat
+  - `/new` or `/reset`: clear session context (both Antigravity conversation & Gemini history)
+  - `/status`: show current backend, session ID / history turns, model, and search/auth status
+  - `/backend [antigravity|gemini]`: switch or inspect backend for this chat
+  - `/search [on|off]`: toggle Google Search Grounding (Gemini backend)
+  - `/model <flash_lite|flash|pro|model_id>`: switch model for this chat
   - `/help`: list commands

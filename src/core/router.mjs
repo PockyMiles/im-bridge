@@ -1,6 +1,7 @@
 import { isSenderAllowed, loadConfig } from './config.mjs';
 import { handleCommand, parseCommand } from './commands.mjs';
 import { dispatchToAgent, watchFallbackReply } from './agentapi.mjs';
+import { dispatchToGemini } from '../backends/gemini.mjs';
 import { logger } from './logger.mjs';
 import {
   clearSessionConversation,
@@ -40,6 +41,7 @@ export function createRouter({
     clearSessionConversation,
   },
   dispatcher = dispatchToAgent,
+  geminiDispatcher = dispatchToGemini,
   fallbackWatcher = watchFallbackReply,
   senders = {},
 } = {}) {
@@ -86,6 +88,47 @@ export function createRouter({
       }
     }
 
+    const effectiveBackend = session.backend || config.defaultBackend || 'antigravity';
+    const send = senders[channel];
+
+    if (effectiveBackend === 'gemini') {
+      try {
+        const result = await geminiDispatcher({ config, session, msg });
+        if (Array.isArray(result?.nextHistory)) {
+          stateOps.upsertSession(sessionKey, { geminiHistory: result.nextHistory });
+        }
+        if (send && result?.replyText) {
+          await send({
+            target,
+            sessionKey,
+            text: result.replyText,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'replied',
+          backend: 'gemini',
+          model: result?.model || '',
+          usedSearch: Boolean(result?.usedSearch),
+        };
+      } catch (err) {
+        logger.warn('router', 'Gemini backend error', { channel, sessionKey, error: err?.message || String(err) });
+        if (send) {
+          await send({
+            target,
+            sessionKey,
+            text: `Gemini 调用失败：${err?.message || String(err)}`,
+            contextToken: session.contextToken,
+          });
+        }
+        return {
+          status: 'error',
+          backend: 'gemini',
+          error: err?.message || String(err),
+        };
+      }
+    }
+
     const prompt = formatInboundPrompt(msg);
     const model = session.model || process.env.IM_BRIDGE_DEFAULT_MODEL || config.defaultModel || 'flash';
     const title = `IM Bridge (${channel}): ${senderId}`;
@@ -102,7 +145,6 @@ export function createRouter({
       stateOps.upsertSession(sessionKey, { conversationId: result.conversationId });
     }
 
-    const send = senders[channel];
     if (send && result?.conversationId) {
       fallbackWatcher({
         conversationId: result.conversationId,

@@ -18,6 +18,7 @@ import { checkAutomationAccess } from '../channels/imessage/sender.mjs';
 import { createIMessageSender } from '../channels/imessage/adapter.mjs';
 import { createWechatSender } from '../channels/wechat/adapter.mjs';
 import { loginWechat } from '../channels/wechat/login.mjs';
+import { checkGeminiConnection } from '../backends/gemini.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,6 +40,10 @@ Commands:
   allowlist <list|add|remove> <channel> [id] Manage default-deny sender allowlist
   test-send <channel> <target> <text> [--file <path>]
                                              Send a test message (and optional file/image)
+  set-gemini [--api-key <key>] [--model <model>] [--search on|off] [--base-url <url>] [--default]
+                                             Configure direct Gemini API backend
+  check-gemini                               Test Gemini API key and model connectivity
+  backend [antigravity|gemini]               Show or set the default backend
   install [--copy]                           Install plugin into ~/.gemini/config/plugins/im-bridge
 `);
 }
@@ -198,6 +203,70 @@ async function main() {
         await send({ target, sessionKey: `imessage:${target}`, text, filePath });
       }
       printJson({ ok: true, channel, target, text, filePath: filePath || null });
+      break;
+    }
+
+    case 'set-gemini': {
+      const cfg = loadConfig();
+      let setDefault = false;
+      for (let i = 0; i < args.length; i += 1) {
+        const flag = args[i];
+        const next = args[i + 1];
+        if (flag === '--api-key' && next !== undefined) {
+          cfg.backends.gemini.apiKey = next.trim();
+          i += 1;
+        } else if (flag === '--model' && next !== undefined) {
+          cfg.backends.gemini.model = next.trim();
+          i += 1;
+        } else if (flag === '--base-url' && next !== undefined) {
+          cfg.backends.gemini.baseUrl = next.trim().replace(/\/+$/, '');
+          i += 1;
+        } else if (flag === '--search' && next !== undefined) {
+          const val = next.trim().toLowerCase();
+          if (val !== 'on' && val !== 'off' && val !== 'true' && val !== 'false') {
+            throw new Error('--search must be "on" or "off"');
+          }
+          cfg.backends.gemini.googleSearch = val === 'on' || val === 'true';
+          i += 1;
+        } else if (flag === '--default') {
+          setDefault = true;
+        } else {
+          throw new Error(`Unknown or incomplete option for set-gemini: ${flag}`);
+        }
+      }
+      if (setDefault) {
+        cfg.defaultBackend = 'gemini';
+      }
+      const saved = saveConfig(cfg);
+      printJson({ ok: true, config: redactConfig(saved) });
+      break;
+    }
+
+    case 'check-gemini': {
+      const cfg = loadConfig();
+      const res = await checkGeminiConnection({ config: cfg });
+      printJson(res);
+      if (!res.ok) process.exitCode = 1;
+      break;
+    }
+
+    case 'backend': {
+      const requested = args[0]?.trim().toLowerCase();
+      const cfg = loadConfig();
+      if (!requested) {
+        const redacted = redactConfig(cfg);
+        printJson({
+          defaultBackend: redacted.defaultBackend,
+          gemini: redacted.backends.gemini,
+        });
+        break;
+      }
+      if (requested !== 'antigravity' && requested !== 'gemini') {
+        throw new Error('Usage: im-bridge backend [antigravity|gemini]');
+      }
+      cfg.defaultBackend = requested;
+      const saved = saveConfig(cfg);
+      printJson({ ok: true, defaultBackend: saved.defaultBackend });
       break;
     }
 
