@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { createDefaultConfig, saveConfig } from '../src/core/config.mjs';
 import { createRouter } from '../src/core/router.mjs';
-import { getSession } from '../src/core/state.mjs';
+import { getSession, loadState, updateWechatState } from '../src/core/state.mjs';
 
 let tmpDir;
 
@@ -188,4 +188,54 @@ test('router switches session to OpenAI backend, persists openaiHistory, replies
     contextToken: 'ctx-o3',
   });
   assert.equal(getSession('wechat:owner@im.wechat').openaiHistory.length, 0);
+});
+
+test('router delivers deferred pending_welcome_menu once without duplicating explicit /menu', async () => {
+  const cfg = createDefaultConfig();
+  cfg.channels.wechat.enabled = true;
+  cfg.channels.wechat.allowlist = ['owner@im.wechat'];
+  saveConfig(cfg);
+
+  const sent = [];
+  const dispatched = [];
+  const router = createRouter({
+    dispatcher: async () => {
+      dispatched.push(1);
+      return { conversationId: 'conv-w1', created: true };
+    },
+    fallbackWatcher: () => ({ cancel: () => {} }),
+    senders: { wechat: async (p) => sent.push(p) },
+  });
+
+  // Case 1: Normal message triggers deferred welcome menu + agent dispatch
+  updateWechatState({ pending_welcome_menu: true });
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '你好',
+    attachments: [],
+    contextToken: 'ctx-m1',
+  });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /已连接/);
+  assert.equal(dispatched.length, 1);
+  assert.equal(loadState().wechat.pending_welcome_menu, false);
+
+  // Case 2: Explicit /menu when pending_welcome_menu is true sends menu ONLY ONCE
+  updateWechatState({ pending_welcome_menu: true });
+  sent.length = 0;
+  await router.handleInboundMessage({
+    channel: 'wechat',
+    senderId: 'owner@im.wechat',
+    target: 'owner@im.wechat',
+    sessionKey: 'wechat:owner@im.wechat',
+    text: '/menu',
+    attachments: [],
+    contextToken: 'ctx-m2',
+  });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /使用菜单/);
+  assert.equal(loadState().wechat.pending_welcome_menu, false);
 });

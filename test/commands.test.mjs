@@ -51,6 +51,16 @@ test('handleCommand supports /new, /reset, /status, /model, /help', () => {
   assert.equal(rHelp.handled, true);
   assert.match(rHelp.replyText, /\/new/);
 
+  const mMenu = makeMocks();
+  const rMenu = handleCommand({ parsed: parseCommand('/menu'), session, config, state, stateOps: mMenu.stateOps });
+  assert.equal(rMenu.handled, true);
+  assert.match(rMenu.replyText, /使用菜单/);
+
+  const mStart = makeMocks();
+  const rStart = handleCommand({ parsed: parseCommand('/start'), session, config, state, stateOps: mStart.stateOps });
+  assert.equal(rStart.handled, true);
+  assert.match(rStart.replyText, /使用方法/);
+
   const m6 = makeMocks();
   const rUnknown = handleCommand({ parsed: parseCommand('/unknown'), session, config, state, stateOps: m6.stateOps });
   assert.equal(rUnknown.handled, false);

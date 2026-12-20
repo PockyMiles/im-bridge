@@ -3,6 +3,7 @@ import path from 'node:path';
 import QRCode from 'qrcode';
 import { ensureDataDir, getDataDir, loadConfig, normalizeIdentifier, saveConfig } from '../../core/config.mjs';
 import { logger } from '../../core/logger.mjs';
+import { buildConnectMenu } from '../../core/menu.mjs';
 import { updateWechatState } from '../../core/state.mjs';
 import { DEFAULT_WECHAT_BASE_URL, getBotQrCode, getQrCodeStatus } from './client.mjs';
 
@@ -90,10 +91,12 @@ export async function loginWechat({
           }
         }
         saveConfig(latestCfg);
-        updateWechatState({ auth_status: 'ok', last_error: '' });
+        updateWechatState({ auth_status: 'ok', last_error: '', pending_welcome_menu: true });
 
         onStatus(`微信登录成功！bot_id=${botId || '(none)'}, owner=${ownerUserId || '(none)'}`);
         onStatus(`已自动启用微信渠道并将你的账号加入白名单。`);
+        onStatus('');
+        onStatus(buildConnectMenu({ config: latestCfg, connected: true }));
         return {
           ok: true,
           botId,

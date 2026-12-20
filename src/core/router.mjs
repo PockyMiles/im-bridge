@@ -3,10 +3,12 @@ import { handleCommand, parseCommand } from './commands.mjs';
 import { dispatchToAgent, watchFallbackReply } from './agentapi.mjs';
 import { dispatchToOpenAi } from '../backends/openai.mjs';
 import { logger } from './logger.mjs';
+import { buildConnectMenu } from './menu.mjs';
 import {
   clearSessionConversation,
   getSession,
   loadState,
+  updateWechatState,
   upsertSession,
 } from './state.mjs';
 
@@ -39,6 +41,7 @@ export function createRouter({
     getSession,
     upsertSession,
     clearSessionConversation,
+    updateWechatState,
   },
   dispatcher = dispatchToAgent,
   openaiDispatcher = dispatchToOpenAi,
@@ -72,6 +75,31 @@ export function createRouter({
 
     const parsedCmd = parseCommand(msg.text);
     const send = senders.wechat || senders[msg.channel];
+
+    // If a connect welcome menu was deferred (no 24h window yet), deliver it once on first inbound message.
+    const preState = stateOps.loadState();
+    if (
+      config?.channels?.wechat?.sendMenuOnConnect !== false
+      && preState?.wechat?.pending_welcome_menu === true
+    ) {
+      if (stateOps.updateWechatState) {
+        stateOps.updateWechatState({ pending_welcome_menu: false, last_menu_sent_at: Date.now() });
+      }
+      const isMenuCmd = parsedCmd && (
+        parsedCmd.command === '/menu'
+        || parsedCmd.command === '/help'
+        || parsedCmd.command === '/start'
+      );
+      if (!isMenuCmd && send) {
+        await send({
+          target,
+          sessionKey,
+          text: buildConnectMenu({ config, session, connected: true }),
+          contextToken: session.contextToken,
+        });
+      }
+    }
+
     if (parsedCmd) {
       const state = stateOps.loadState();
       const cmdResult = handleCommand({ parsed: parsedCmd, session, config, state, stateOps });

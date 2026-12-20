@@ -56,14 +56,22 @@ node src/cli/index.mjs install
 
 打开 Antigravity 插件页启用 `im-bridge`，选择默认工作区与模型并确认预授权的 MCP 工具。
 
-## 微信内指令
+## 微信内指令与连接菜单
 
+每次微信连接成功（守护进程启动、重新启用或重新扫码登录）后，会自动推送一张精简的使用菜单；若当时 24 小时会话窗口尚未打开，会在你发送下一条消息时补发一次。也可用 CLI 预览或开关：
+
+```bash
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs menu show
+~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs menu off  # 或 on
+```
+
+常用指令：
+- `/menu`、`/start` 或 `/help`：显示指令与使用方法菜单
 - `/new` 或 `/reset`：清空当前会话上下文（Antigravity 对话与 OpenAI 历史）
 - `/status`：查看当前后端、会话 ID / 上下文轮数、模型与微信登录状态
 - `/backend [antigravity|openai]`：查看或切换当前会话后端
 - `/search [on|off]`：开关 OpenAI Web Search 联网搜索
 - `/model <name>`：切换当前后端模型（如 `flash`、`pro`、`gpt-4o`）
-- `/help`：显示可用指令
 
 ## 安全设计
 

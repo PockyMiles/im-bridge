@@ -1,4 +1,5 @@
 import { isLocalBaseUrl, isOpenAiConfigured, resolveOpenAiApiKey } from './config.mjs';
+import { buildConnectMenu } from './menu.mjs';
 
 export function parseCommand(text) {
   const trimmed = String(text ?? '').trim();
@@ -157,18 +158,12 @@ export function handleCommand({ parsed, session, config, state, stateOps }) {
       };
     }
 
+    case '/menu':
+    case '/start':
     case '/help': {
       return {
         handled: true,
-        replyText: [
-          '可用指令:',
-          '/new 或 /reset — 重置当前会话上下文',
-          '/status — 查看当前后端、会话、模型和微信登录状态',
-          '/backend [antigravity|openai] — 查看或切换当前会话后端',
-          '/search [on|off] — 开关 OpenAI Web Search 联网搜索',
-          '/model <name> — 切换当前后端模型（如 flash / pro / gpt-4o）',
-          '/help — 显示此帮助信息',
-        ].join('\n'),
+        replyText: buildConnectMenu({ config, session, connected: false }),
       };
     }
 

@@ -16,6 +16,7 @@ import { findLatestSessionForTarget, listSessions, loadState } from '../core/sta
 import { createWechatSender } from '../channels/wechat/adapter.mjs';
 import { loginWechat } from '../channels/wechat/login.mjs';
 import { checkOpenAiConnection } from '../backends/openai.mjs';
+import { buildConnectMenu } from '../core/menu.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,6 +40,7 @@ Commands:
                                           Configure OpenAI / OpenAI-compatible API backend
   check-openai                            Test OpenAI API connectivity and model response
   backend [antigravity|openai]            Show or set the default backend
+  menu [show|on|off]                      Preview connect menu or toggle auto-popup on connect
   install [--copy]                        Install plugin into ~/.gemini/config/plugins/im-bridge
 `);
 }
@@ -238,6 +240,22 @@ async function main() {
       const saved = saveConfig(cfg);
       printJson({ ok: true, defaultBackend: saved.defaultBackend });
       break;
+    }
+
+    case 'menu': {
+      const sub = (args[0] || 'show').trim().toLowerCase();
+      const cfg = loadConfig();
+      if (sub === 'show') {
+        process.stdout.write(`${buildConnectMenu({ config: cfg, connected: true })}\n`);
+        break;
+      }
+      if (sub === 'on' || sub === 'off') {
+        cfg.channels.wechat.sendMenuOnConnect = sub === 'on';
+        const saved = saveConfig(cfg);
+        printJson({ ok: true, sendMenuOnConnect: saved.channels.wechat.sendMenuOnConnect });
+        break;
+      }
+      throw new Error('Usage: im-bridge menu [show|on|off]');
     }
 
     case 'install': {

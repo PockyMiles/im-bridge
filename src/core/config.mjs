@@ -96,6 +96,7 @@ export function createDefaultConfig() {
         botId: '',
         ownerUserId: '',
         allowlist: [],
+        sendMenuOnConnect: true,
       },
     },
   };
@@ -139,6 +140,9 @@ function mergeConfig(raw) {
         allowlist: Array.isArray(raw.channels?.wechat?.allowlist)
           ? raw.channels.wechat.allowlist.map((v) => String(v).trim()).filter(Boolean)
           : [],
+        sendMenuOnConnect: typeof raw.channels?.wechat?.sendMenuOnConnect === 'boolean'
+          ? raw.channels.wechat.sendMenuOnConnect
+          : base.channels.wechat.sendMenuOnConnect,
       },
     },
   };

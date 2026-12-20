@@ -8,6 +8,8 @@ export function createDefaultState() {
       auth_status: 'unconfigured',
       last_poll_at: 0,
       last_error: '',
+      pending_welcome_menu: false,
+      last_menu_sent_at: 0,
     },
     sessions: {},
   };

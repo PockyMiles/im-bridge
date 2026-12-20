@@ -72,9 +72,15 @@ Click **Enable**, select the default workspace folder and model tier (`flash` re
   ~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs test-send "<user_id@im.wechat>" "Hello from Antigravity!"
   ```
 - Inbound chat slash commands supported in WeChat:
+  - `/menu`, `/start`, or `/help`: show the commands & usage menu (also sent automatically on connect/re-login when `sendMenuOnConnect: true`)
   - `/new` or `/reset`: clear context (both Antigravity conversation & OpenAI history)
   - `/status`: show current backend, session ID / history turns, model, and WeChat login status
   - `/backend [antigravity|openai]`: view or switch backend for this chat
   - `/search [on|off]`: toggle OpenAI Web Search (official Responses API)
   - `/model <name>`: switch model for current backend
-  - `/help`: list commands
+- Toggle or preview the auto-popup connection menu:
+  ```bash
+  ~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs menu show
+  ~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs menu on
+  ~/.gemini/config/plugins/im-bridge/bin/run-node.sh ~/.gemini/config/plugins/im-bridge/src/cli/index.mjs menu off
+  ```
